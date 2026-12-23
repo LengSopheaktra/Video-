@@ -1,7 +1,7 @@
 // Free Caption Studio Engine: SRT Import/Export + Client-side Audio Extract + Gemini Free API (BYOK) + Project JSON + 9:16 Composite Renderer
 
-import { TEXT_TEMPLATES, TEXT_THEMES } from "./textStyles.js?v=13";
-import { renderTextFrame } from "./textRenderer.js?v=13";
+import { TEXT_TEMPLATES, TEXT_THEMES } from "./textStyles.js?v=14";
+import { renderTextFrame } from "./textRenderer.js?v=14";
 
 export function formatTimeShort(sec) {
   const s = Math.max(0, Number(sec) || 0);

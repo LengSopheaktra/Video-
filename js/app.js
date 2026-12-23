@@ -1,15 +1,15 @@
-import { BG_PRESETS, MOTION_STYLES } from "./styles.js?v=13";
-import { renderMotionFrame, createDemoImages } from "./motionRenderer.js?v=13";
-import { TEXT_THEMES, FONTS, TEXT_ANIMATIONS, TEXT_TEMPLATES } from "./textStyles.js?v=13";
-import { renderTextFrame } from "./textRenderer.js?v=13";
-import { sfx, SFX_PRESETS, buildChoreographedSfx } from "./sfx.js?v=13";
+import { BG_PRESETS, MOTION_STYLES } from "./styles.js?v=14";
+import { renderMotionFrame, createDemoImages } from "./motionRenderer.js?v=14";
+import { TEXT_THEMES, FONTS, TEXT_ANIMATIONS, TEXT_TEMPLATES } from "./textStyles.js?v=14";
+import { renderTextFrame } from "./textRenderer.js?v=14";
+import { sfx, SFX_PRESETS, buildChoreographedSfx } from "./sfx.js?v=14";
 import {
   loadUserSettings,
   saveUserSettings,
   savePhotosToDB,
   loadPhotosFromDB,
   clearPhotosInDB
-} from "./storage.js?v=13";
+} from "./storage.js?v=14";
 import {
   formatTimeShort,
   readSubtitleFileText,
@@ -22,7 +22,7 @@ import {
   renderCaptionCompositeFrame,
   getActiveCue,
   SNAP_GUIDES
-} from "./captionEngine.js?v=13";
+} from "./captionEngine.js?v=14";
 
 const STORAGE_GEMINI_KEY = "khmer_studio_gemini_key";
 const DEFAULT_CAPTION_CUES = [
@@ -123,7 +123,8 @@ const state = {
     showGuides: true,
     isDraggingGuide: false,
     tlZoom: 90, // pixels per second on CapCut timeline
-    tlHeight: 150, // resizable Premiere-style timeline height
+    tlHeight: 168, // resizable Premiere-style timeline height
+    tlVHeight: 30, // inner V1 track height
     logoImg: demoBitmaps[0],
     globalStyle: {
       templateId: "clean-caption-box",
@@ -214,8 +215,9 @@ function restoreSavedSession() {
     state.caption.language = c.language || "km";
     state.caption.autoHighlight = c.autoHighlight ?? true;
     state.caption.showGuides = c.showGuides ?? true;
-    state.caption.tlZoom = Math.min(260, Math.max(30, Number(c.tlZoom) || 90));
-    state.caption.tlHeight = Math.min(380, Math.max(118, Number(c.tlHeight) || 150));
+    state.caption.tlZoom = Math.min(360, Math.max(15, Number(c.tlZoom) || 90));
+    state.caption.tlHeight = Math.min(380, Math.max(132, Number(c.tlHeight) || 168));
+    state.caption.tlVHeight = Math.min(110, Math.max(22, Number(c.tlVHeight) || 30));
     if (c.globalStyle && typeof c.globalStyle === "object") {
       state.caption.globalStyle = { ...state.caption.globalStyle, ...c.globalStyle };
     }
@@ -294,6 +296,7 @@ function scheduleAutoSave(savePhotos = false) {
         showGuides: state.caption.showGuides,
         tlZoom: state.caption.tlZoom,
         tlHeight: state.caption.tlHeight,
+        tlVHeight: state.caption.tlVHeight,
         globalStyle: state.caption.globalStyle,
         cues: state.caption.cues
       }
@@ -412,7 +415,10 @@ function applyModeUI(mode) {
       : "calc(100vh - 160px)";
   }
   const tlWrap = document.getElementById("cap-timeline-wrap");
-  if (tlWrap && mode === "caption") tlWrap.style.height = `${state.caption.tlHeight || 150}px`;
+  if (tlWrap && mode === "caption") {
+    tlWrap.style.height = `${state.caption.tlHeight || 168}px`;
+    applyVTrackHeight(state.caption.tlVHeight || 30);
+  }
   document.getElementById("left-title").textContent =
     mode === "video" ? "VIDEO MOTION STYLES (10)" : mode === "text" ? "CLEAN TEXT STYLES (18)" : `CAPTIONS (${state.caption.cues.length})`;
   document.getElementById("dur-input").value = Number(activeDuration().toFixed(1));
@@ -2078,7 +2084,131 @@ function renderCaptionTimeline() {
   });
 
   updateTimelinePlayhead();
+  syncTimelineZoomUI();
 }
+
+// Sync Premiere Pro zoom slider, % label & bottom zoom range thumb
+function syncTimelineZoomUI() {
+  const scroll = document.getElementById("tl-scroll");
+  const inner = document.getElementById("tl-inner");
+  const thumb = document.getElementById("tl-zoom-thumb");
+  const slider = document.getElementById("tl-zoom-slider");
+  const pct = document.getElementById("tl-zoom-pct");
+  const z = state.caption.tlZoom || 90;
+  if (slider) slider.value = z;
+  if (pct) pct.textContent = `${Math.round((z / 90) * 100)}%`;
+  if (!scroll || !inner || !thumb) return;
+  const totalW = Math.max(1, inner.scrollWidth || parseFloat(inner.style.width) || scroll.clientWidth);
+  const viewW = Math.max(1, scroll.clientWidth || 600);
+  const ratio = Math.min(1, viewW / totalW);
+  const maxScroll = Math.max(0, totalW - viewW);
+  const leftFrac = maxScroll > 0 ? (scroll.scrollLeft / totalW) : 0;
+  thumb.style.left = `${(leftFrac * 100).toFixed(2)}%`;
+  thumb.style.width = `${Math.max(6, ratio * 100).toFixed(2)}%`;
+}
+
+function fitTimelineToView() {
+  const scroll = document.getElementById("tl-scroll");
+  const viewW = Math.max(200, (scroll?.clientWidth || 720) - 24);
+  const dur = Math.max(2, activeDuration() + 0.5);
+  state.caption.tlZoom = Math.min(360, Math.max(15, Math.round(viewW / dur)));
+  renderCaptionTimeline();
+  if (scroll) scroll.scrollLeft = 0;
+  syncTimelineZoomUI();
+  scheduleAutoSave();
+}
+
+// Inner Track Height Divider (drag between T1 and V1 like Premiere Pro!)
+const tlTrackDiv = document.getElementById("tl-track-div");
+function applyVTrackHeight(px) {
+  const h = Math.min(110, Math.max(22, Math.round(px)));
+  state.caption.tlVHeight = h;
+  const vt = document.getElementById("tl-vtrack");
+  const vl = document.getElementById("tl-v1-lbl");
+  if (vt) vt.style.height = `${h}px`;
+  if (vl) vl.style.height = `${h}px`;
+}
+tlTrackDiv.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  tlTrackDiv.classList.add("dragging");
+  const startY = e.clientY;
+  const startVH = state.caption.tlVHeight || 30;
+  const onMove = (me) => applyVTrackHeight(startVH + (startY - me.clientY));
+  const onUp = () => {
+    tlTrackDiv.classList.remove("dragging");
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    scheduleAutoSave();
+  };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+});
+
+// Premiere Pro Iconic Bottom Zoom Range Scrollbar (Drag middle = Pan, Drag edges = Zoom!)
+const tlZoomBar = document.getElementById("tl-zoombar");
+const tlZoomThumb = document.getElementById("tl-zoom-thumb");
+const tlScrollForSync = document.getElementById("tl-scroll");
+tlScrollForSync.addEventListener("scroll", syncTimelineZoomUI);
+
+function startZoomBarDrag(ev, mode) {
+  ev.stopPropagation();
+  ev.preventDefault();
+  const barW = Math.max(100, tlZoomBar.getBoundingClientRect().width);
+  const startX = ev.clientX;
+  const dur = Math.max(activeDuration() + 1.5, 6);
+  const viewW = Math.max(200, tlScrollForSync.clientWidth || 600);
+  const startZoom = state.caption.tlZoom || 90;
+  const startTotalW = Math.max(viewW, dur * startZoom);
+  const startLFrac = tlScrollForSync.scrollLeft / startTotalW;
+  const startWFrac = Math.min(1, viewW / startTotalW);
+
+  const onMove = (me) => {
+    const df = (me.clientX - startX) / barW;
+    if (mode === "pan") {
+      const nextL = Math.max(0, Math.min(1 - startWFrac, startLFrac + df));
+      tlScrollForSync.scrollLeft = nextL * startTotalW;
+      syncTimelineZoomUI();
+    } else if (mode === "right") {
+      const nextW = Math.max(0.08, Math.min(1 - startLFrac, startWFrac + df));
+      const newZoom = Math.min(360, Math.max(15, Math.round(viewW / (nextW * dur))));
+      state.caption.tlZoom = newZoom;
+      renderCaptionTimeline();
+      tlScrollForSync.scrollLeft = startLFrac * Math.max(viewW, dur * newZoom);
+      syncTimelineZoomUI();
+    } else if (mode === "left") {
+      const rightEdge = startLFrac + startWFrac;
+      const nextL = Math.max(0, Math.min(rightEdge - 0.08, startLFrac + df));
+      const nextW = rightEdge - nextL;
+      const newZoom = Math.min(360, Math.max(15, Math.round(viewW / (nextW * dur))));
+      state.caption.tlZoom = newZoom;
+      renderCaptionTimeline();
+      tlScrollForSync.scrollLeft = nextL * Math.max(viewW, dur * newZoom);
+      syncTimelineZoomUI();
+    }
+  };
+  const onUp = () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    scheduleAutoSave();
+  };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+}
+tlZoomThumb.addEventListener("pointerdown", (e) => startZoomBarDrag(e, "pan"));
+document.getElementById("tl-zh-l").addEventListener("pointerdown", (e) => startZoomBarDrag(e, "left"));
+document.getElementById("tl-zh-r").addEventListener("pointerdown", (e) => startZoomBarDrag(e, "right"));
+
+document.getElementById("btn-tl-fit").onclick = fitTimelineToView;
+document.getElementById("tl-zoom-slider").oninput = (e) => {
+  const newZoom = Number(e.target.value);
+  const scroll = document.getElementById("tl-scroll");
+  const focusT = scroll ? (scroll.scrollLeft + scroll.clientWidth / 2) / (state.caption.tlZoom || 90) : state.time;
+  state.caption.tlZoom = newZoom;
+  renderCaptionTimeline();
+  if (scroll) scroll.scrollLeft = Math.max(0, focusT * newZoom - scroll.clientWidth / 2);
+  syncTimelineZoomUI();
+  scheduleAutoSave();
+};
 
 // Ctrl + Mouse Wheel zooms timeline centered around cursor (just like Premiere Pro!)
 const tlScrollEl = document.getElementById("tl-scroll");
@@ -2200,11 +2330,11 @@ document.getElementById("cap-guides-chk").onchange = (e) => {
   draw();
 };
 document.getElementById("btn-tl-zin").onclick = () => {
-  state.caption.tlZoom = Math.min(260, state.caption.tlZoom + 25);
+  state.caption.tlZoom = Math.min(360, Math.round(state.caption.tlZoom * 1.25));
   renderCaptionTimeline(); scheduleAutoSave();
 };
 document.getElementById("btn-tl-zout").onclick = () => {
-  state.caption.tlZoom = Math.max(30, state.caption.tlZoom - 25);
+  state.caption.tlZoom = Math.max(15, Math.round(state.caption.tlZoom / 1.25));
   renderCaptionTimeline(); scheduleAutoSave();
 };
 

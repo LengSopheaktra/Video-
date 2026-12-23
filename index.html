@@ -589,10 +589,59 @@
       }
       .tl-vtrack {
         position: relative;
-        height: 28px;
+        height: 30px;
         flex-shrink: 0;
         display: flex;
         align-items: center;
+      }
+      .tl-track-divider {
+        height: 5px;
+        cursor: ns-resize;
+        background: transparent;
+        border-top: 1px solid rgba(255,255,255,0.08);
+        flex-shrink: 0;
+        touch-action: none;
+      }
+      .tl-track-divider:hover, .tl-track-divider.dragging { background: rgba(56,189,248,0.45); }
+      /* Premiere Pro Iconic Bottom Zoom Scrollbar */
+      .tl-zoombar {
+        height: 16px;
+        background: #0d1017;
+        border: 1px solid rgba(255,255,255,0.08);
+        border-radius: 99px;
+        position: relative;
+        flex-shrink: 0;
+        user-select: none;
+        touch-action: none;
+      }
+      .tl-zoom-thumb {
+        position: absolute;
+        top: 2px;
+        bottom: 2px;
+        min-width: 28px;
+        background: rgba(148, 163, 184, 0.28);
+        border: 1px solid rgba(148, 163, 184, 0.55);
+        border-radius: 99px;
+        cursor: grab;
+      }
+      .tl-zoom-thumb:hover { background: rgba(56,189,248,0.28); border-color: #38bdf8; }
+      .tl-zoom-thumb:active { cursor: grabbing; }
+      .tl-zh {
+        position: absolute;
+        top: -1px;
+        bottom: -1px;
+        width: 10px;
+        border-radius: 99px;
+        background: rgba(248, 250, 252, 0.72);
+        cursor: ew-resize;
+      }
+      .tl-zh:hover { background: #38bdf8; }
+      .tl-zh-l { left: -1px; }
+      .tl-zh-r { right: -1px; }
+      .tl-zoom-slider {
+        width: 78px;
+        accent-color: #38bdf8;
+        cursor: pointer;
       }
       .tl-vbar {
         position: absolute;
@@ -991,26 +1040,36 @@
               <button id="btn-tl-guides" class="tl-btn active" title="Show UP / MID / DOWN / Center X Guides">📐 Guides</button>
             </div>
             <div class="tl-actions">
-              <span id="tl-snap-hint" style="font-size:10px;color:#38bdf8;margin-right:4px;">🧲 Snap</span>
-              <span style="font-size:10.5px;color:var(--muted);">Zoom:</span>
-              <button id="btn-tl-zout" class="tl-btn">−</button>
-              <button id="btn-tl-zin" class="tl-btn">+</button>
+              <span id="tl-snap-hint" style="font-size:10px;color:#38bdf8;margin-right:2px;">🧲 Snap</span>
+              <button id="btn-tl-fit" class="tl-btn" title="បង្រួមឲ្យឃើញពេញវីដេអូ">Fit</button>
+              <button id="btn-tl-zout" class="tl-btn" title="Zoom Out">−</button>
+              <input id="tl-zoom-slider" class="tl-zoom-slider" type="range" min="15" max="360" step="5" value="90" title="Zoom Timeline" />
+              <button id="btn-tl-zin" class="tl-btn" title="Zoom In">+</button>
+              <span id="tl-zoom-pct" style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);min-width:34px;text-align:right;">100%</span>
             </div>
           </div>
           <div class="tl-body">
             <div class="tl-labels">
               <div class="tl-lbl-top"></div>
               <div class="tl-lbl-t1" title="Caption Track">T1</div>
-              <div class="tl-lbl-v1" title="Video Track">V1</div>
+              <div id="tl-v1-lbl" class="tl-lbl-v1" title="Video Track">V1</div>
             </div>
             <div id="tl-scroll" class="tl-scroll">
               <div id="tl-inner" class="tl-canvas-inner">
                 <div id="tl-ruler" class="tl-ruler" title="Click ឬ Drag ដើម្បីរំកិល Playhead • Ctrl+Wheel = Zoom"></div>
                 <div id="tl-track" class="tl-track"></div>
+                <div id="tl-track-div" class="tl-track-divider" title="អូសឡើង/ចុះដើម្បីកែកម្ពស់ Track V1 / T1"></div>
                 <div id="tl-vtrack" class="tl-vtrack"><div id="tl-vbar" class="tl-vbar">🎬 No Video</div></div>
                 <div id="tl-snapline" class="tl-snapline hidden" style="left:0px;"></div>
                 <div id="tl-playhead" class="tl-playhead" style="left:0px;"></div>
               </div>
+            </div>
+          </div>
+          <!-- Premiere Pro Iconic Bottom Zoom Range Scrollbar -->
+          <div id="tl-zoombar" class="tl-zoombar" title="អូសកណ្តាលដើម្បី Pan • អូសចំណុចឆ្វេង/ស្តាំដើម្បី Zoom Timeline">
+            <div id="tl-zoom-thumb" class="tl-zoom-thumb" style="left:0%;width:100%;">
+              <div id="tl-zh-l" class="tl-zh tl-zh-l"></div>
+              <div id="tl-zh-r" class="tl-zh tl-zh-r"></div>
             </div>
           </div>
         </div>
@@ -1440,6 +1499,6 @@
     </div>
 
     <div id="toast"></div>
-    <script type="module" src="js/app.js?v=13"></script>
+    <script type="module" src="js/app.js?v=14"></script>
   </body>
 </html>
