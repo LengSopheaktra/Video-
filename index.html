@@ -1,0 +1,795 @@
+<!doctype html>
+<html lang="km">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Khmer Motion &amp; Text Studio (9:16)</title>
+    <style>
+      @font-face {
+        font-family: "Koh Santepheap";
+        src: url("assets/fonts/KohSantepheap-Regular.ttf") format("truetype");
+        font-weight: 400;
+      }
+      @font-face {
+        font-family: "Koh Santepheap";
+        src: url("assets/fonts/KohSantepheap-Bold.ttf") format("truetype");
+        font-weight: 700;
+      }
+      @font-face {
+        font-family: "Koh Santepheap";
+        src: url("assets/fonts/KohSantepheap-Black.ttf") format("truetype");
+        font-weight: 900;
+      }
+      @font-face {
+        font-family: "Koulen";
+        src: url("assets/fonts/Koulen-Regular.ttf") format("truetype");
+        font-weight: 400 900;
+      }
+      @font-face {
+        font-family: "Kantumruy Pro";
+        src: url("assets/fonts/KantumruyPro.ttf") format("truetype");
+        font-weight: 100 900;
+      }
+      @font-face {
+        font-family: "Montserrat";
+        src: url("assets/fonts/Montserrat.ttf") format("truetype");
+        font-weight: 100 900;
+      }
+
+      :root {
+        --bg: #0c0e14;
+        --panel: #13161f;
+        --surface: #1b202d;
+        --surface-hover: #242a3b;
+        --border: rgba(255, 255, 255, 0.08);
+        --accent: #34d399;
+        --gold: #f5b800;
+        --text: #f8fafc;
+        --muted: #94a3b8;
+      }
+
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: "Montserrat", "Kantumruy Pro", "Koh Santepheap", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      ::-webkit-scrollbar { width: 6px; }
+      ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 99px; }
+
+      header {
+        height: 58px;
+        padding: 0 22px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-shrink: 0;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+        font-size: 15px;
+      }
+
+      /* Clean Mode Switcher Tabs */
+      .mode-tabs {
+        display: flex;
+        background: #0b0d13;
+        padding: 4px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        gap: 4px;
+      }
+      .tab-btn {
+        padding: 8px 18px;
+        border-radius: 9px;
+        font-size: 13px;
+        font-weight: 800;
+        background: transparent;
+        color: var(--muted);
+      }
+      .tab-btn.active {
+        background: var(--surface-hover);
+        color: var(--text);
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+      }
+      .tab-btn.active.video-tab { color: var(--accent); }
+      .tab-btn.active.text-tab { color: var(--gold); }
+
+      .header-right { display: flex; align-items: center; gap: 8px; }
+
+      button {
+        cursor: pointer;
+        border: none;
+        font-family: inherit;
+        transition: 0.15s ease;
+      }
+      .btn-soft {
+        background: var(--surface);
+        color: var(--text);
+        border: 1px solid var(--border);
+        padding: 8px 13px;
+        border-radius: 10px;
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+      .btn-soft:hover { background: var(--surface-hover); }
+      .btn-primary {
+        background: var(--gold);
+        color: #111111;
+        padding: 9px 16px;
+        border-radius: 10px;
+        font-size: 13px;
+        font-weight: 800;
+      }
+      .btn-primary:hover { filter: brightness(1.06); }
+      button:disabled { opacity: 0.55; cursor: wait; }
+
+      .layout {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 285px 1fr 365px;
+        min-height: 0;
+      }
+
+      aside {
+        background: var(--panel);
+        border-right: 1px solid var(--border);
+        padding: 16px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .right-panel {
+        border-right: none;
+        border-left: 1px solid var(--border);
+        padding: 16px;
+        gap: 14px;
+      }
+
+      .sec-label {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--muted);
+        letter-spacing: 0.03em;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      /* 8 Text Animation Grid */
+      .anim-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+      .anim-btn {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        background: var(--panel);
+        color: var(--muted);
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        padding: 8px 9px;
+        font-size: 12px;
+        font-weight: 700;
+        text-align: left;
+      }
+      .anim-btn:hover { background: var(--surface-hover); color: var(--text); }
+      .anim-btn.active {
+        background: rgba(245, 184, 0, 0.14);
+        border-color: var(--gold);
+        color: var(--text);
+      }
+      .style-btn {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        width: 100%;
+        text-align: left;
+        padding: 10px 11px;
+        border-radius: 11px;
+        background: transparent;
+        border: 1px solid transparent;
+        color: var(--text);
+      }
+      .style-btn:hover { background: var(--surface); }
+      .style-btn.active {
+        background: rgba(52, 211, 153, 0.12);
+        border-color: rgba(52, 211, 153, 0.55);
+      }
+      .style-btn.text-active {
+        background: rgba(245, 184, 0, 0.12);
+        border-color: rgba(245, 184, 0, 0.55);
+      }
+      .style-num {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: var(--surface);
+        color: var(--muted);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 11.5px;
+        font-weight: 800;
+        flex-shrink: 0;
+      }
+      .style-btn.active .style-num { background: var(--accent); color: #062016; }
+      .style-btn.text-active .style-num { background: var(--gold); color: #111111; }
+      .style-name { font-size: 13px; font-weight: 700; }
+      .style-desc { font-size: 11px; color: var(--muted); margin-top: 2px; font-family: "Koh Santepheap", "Kantumruy Pro", sans-serif; }
+
+      .saved-row { display: flex; gap: 6px; margin-top: 5px; }
+      .saved-load {
+        flex: 1; text-align: left; background: var(--surface); color: var(--text);
+        padding: 8px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      }
+      .saved-del {
+        background: transparent; color: var(--muted); padding: 0 8px; border-radius: 8px;
+      }
+      .saved-del:hover { color: #f87171; background: rgba(248, 113, 113, 0.12); }
+
+      /* Center Player */
+      main {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        gap: 12px;
+        background: radial-gradient(circle at 50% 45%, #161b28 0%, #090b10 100%);
+        min-height: 0;
+      }
+      .canvas-wrap {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+      }
+      #stage-canvas {
+        height: 100%;
+        max-height: calc(100vh - 160px);
+        aspect-ratio: 9 / 16;
+        border-radius: 18px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 28px 70px rgba(0, 0, 0, 0.75);
+        cursor: grab;
+      }
+      #stage-canvas:active { cursor: grabbing; }
+
+      .player-dock {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        padding: 8px 14px;
+        border-radius: 14px;
+        width: 100%;
+        max-width: 580px;
+      }
+      .player-dock input[type="range"] { flex: 1; accent-color: var(--accent); }
+      .autosave-pill {
+        font-size: 11px;
+        font-weight: 700;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: rgba(52, 211, 153, 0.14);
+        color: var(--accent);
+        transition: 0.2s ease;
+      }
+      .dur-stepper {
+        display: inline-flex;
+        align-items: center;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        overflow: hidden;
+      }
+      .dur-btn {
+        background: transparent;
+        color: var(--text);
+        padding: 5px 9px;
+        font-size: 12px;
+        font-weight: 800;
+      }
+      .dur-btn:hover { background: var(--surface-hover); color: var(--gold); }
+      .dur-inp {
+        width: 48px !important;
+        text-align: center;
+        border: none !important;
+        background: transparent !important;
+        color: var(--gold) !important;
+        font-weight: 800;
+        font-size: 12.5px !important;
+        padding: 4px 2px !important;
+        -moz-appearance: textfield;
+      }
+      .dur-inp::-webkit-outer-spin-button,
+      .dur-inp::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+      .sfx-popover {
+        position: fixed;
+        top: 64px;
+        right: 220px;
+        width: 290px;
+        background: var(--panel);
+        border: 1px solid rgba(245, 184, 0, 0.45);
+        border-radius: 14px;
+        padding: 14px;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        z-index: 80;
+      }
+      .player-dock select {
+        width: auto;
+        background: var(--surface);
+        color: var(--text);
+        border: 1px solid var(--border);
+        padding: 5px 8px;
+        border-radius: 8px;
+        font-size: 12px;
+      }
+      #time-label { font-size: 11.5px; color: var(--muted); min-width: 78px; text-align: right; }
+
+      /* Right Controls */
+      .card-group {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 13px;
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+      }
+
+      input[type="text"], select {
+        width: 100%;
+        background: var(--panel);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        padding: 9px 11px;
+        font-size: 13px;
+        font-family: "Koh Santepheap", "Kantumruy Pro", "Montserrat", sans-serif;
+      }
+      input[type="text"]:focus, select:focus { outline: none; border-color: var(--gold); }
+
+      .drop-box {
+        border: 1.5px dashed rgba(52, 211, 153, 0.5);
+        background: rgba(52, 211, 153, 0.05);
+        color: var(--accent);
+        border-radius: 11px;
+        padding: 12px 10px;
+        text-align: center;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .drop-box:hover, .drop-box.drag { background: rgba(52, 211, 153, 0.14); }
+
+      .thumb-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 7px;
+      }
+      .thumb-item {
+        position: relative;
+        aspect-ratio: 1 / 1;
+        border-radius: 9px;
+        overflow: hidden;
+        border: 2px solid rgba(255, 255, 255, 0.14);
+        background: #0f172a;
+        cursor: pointer;
+      }
+      .thumb-item.selected {
+        border-color: var(--gold);
+        box-shadow: 0 0 0 2px rgba(245, 184, 0, 0.35);
+      }
+      .thumb-item img, .thumb-item canvas {
+        width: 100%; height: 100%; object-fit: cover; display: block;
+      }
+      .thumb-del {
+        position: absolute; top: 2px; right: 2px; width: 19px; height: 19px;
+        border-radius: 50%; background: rgba(0, 0, 0, 0.75); color: #fff;
+        font-size: 10px; display: flex; align-items: center; justify-content: center;
+      }
+      .thumb-del:hover { background: #ef4444; }
+
+      .mode-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+      .mode-btn {
+        background: var(--panel); color: var(--muted); border: 1px solid var(--border);
+        border-radius: 8px; padding: 7px 2px; font-size: 11px; font-weight: 700;
+      }
+      .mode-btn.active { background: var(--text); color: #0f172a; border-color: var(--text); }
+      .mode-btn[data-mode="blue"].active { background: #2563eb; color: #ffffff; border-color: #60a5fa; }
+
+      .slider-row { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); }
+      .slider-head { display: flex; justify-content: space-between; align-items: center; }
+      .slider-row input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+      .quick-chips { display: flex; gap: 4px; }
+      .chip {
+        background: var(--panel); color: var(--muted); padding: 3px 7px;
+        border-radius: 6px; font-size: 10.5px; font-weight: 600;
+      }
+      .chip:hover { color: var(--text); }
+
+      .bg-swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+      .bg-dot {
+        width: 100%; aspect-ratio: 1 / 1; border-radius: 50%;
+        border: 2px solid transparent; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.3);
+      }
+      .bg-dot.active { border-color: #ffffff; transform: scale(1.12); }
+
+      .theme-dots { display: flex; align-items: center; gap: 9px; }
+      .t-dot { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; }
+      .t-dot.active { border-color: #ffffff; transform: scale(1.12); }
+
+      .color-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .color-box {
+        display: flex; align-items: center; gap: 8px; background: var(--panel);
+        padding: 5px 9px; border-radius: 8px; font-size: 11.5px; color: var(--muted);
+      }
+      .color-box input[type="color"] { width: 22px; height: 22px; border: none; background: transparent; cursor: pointer; }
+
+      .field-item { display: flex; flex-direction: column; gap: 4px; }
+      .field-item label { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+
+      .export-area { margin-top: auto; display: flex; flex-direction: column; gap: 7px; }
+      .btn-big-dl {
+        width: 100%; padding: 12px; border-radius: 11px;
+        background: var(--gold); color: #111111; font-size: 13.5px; font-weight: 800;
+      }
+      .export-two { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+
+      .hidden { display: none !important; }
+
+      #toast {
+        position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(16px);
+        background: var(--gold); color: #111111; padding: 9px 18px; border-radius: 999px;
+        font-weight: 800; font-size: 13px; opacity: 0; pointer-events: none; transition: 0.2s ease; z-index: 99;
+      }
+      #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span>✨ Khmer Studio 9:16</span>
+        <span id="autosave-badge" class="autosave-pill">✓ Auto-Saved</span>
+      </div>
+
+      <!-- Segmented Mode Switcher: Video Styles + Text Styles in ONE website -->
+      <div class="mode-tabs">
+        <button id="tab-video" class="tab-btn video-tab active">🎬 Video Styles (10)</button>
+        <button id="tab-text" class="tab-btn text-tab">✨ Clean Text Styles (12)</button>
+      </div>
+
+      <div class="header-right">
+        <button id="btn-sfx-menu" class="btn-soft">🔊 សំឡេង SFX ▾</button>
+        <button id="btn-save-style" class="btn-soft">💾 Save Preset</button>
+        <button id="btn-png" class="btn-primary">⬇ Save PNG</button>
+      </div>
+    </header>
+
+    <!-- Clean Floating SFX Tuner Popover -->
+    <div id="sfx-popover" class="sfx-popover hidden">
+      <div class="sec-label">
+        <span>🔊 SOUND EFFECT (សំឡេងចលនា)</span>
+        <label style="display:flex;align-items:center;gap:5px;cursor:pointer;color:var(--accent);">
+          <input id="sfx-enable-chk" type="checkbox" checked /> បើក
+        </label>
+      </div>
+      <select id="sfx-preset-select"></select>
+      <div class="slider-row">
+        <div class="slider-head"><span>កម្រិតសំឡេង (Volume)</span><b id="sfx-vol-val" style="color:var(--text);">85%</b></div>
+        <input id="sfx-vol-slider" type="range" min="0" max="1.3" step="0.05" value="0.85" />
+      </div>
+      <button id="btn-sfx-test" class="btn-soft" style="width:100%;">▶ សាកសំឡេងឥឡូវនេះ</button>
+    </div>
+
+    <div class="layout">
+      <!-- Left Sidebar -->
+      <aside>
+        <div id="left-title" class="sec-label">VIDEO MOTION STYLES (10)</div>
+        <div id="style-list" class="style-list" style="display:flex;flex-direction:column;gap:5px;"></div>
+
+        <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+          <div class="sec-label">★ MY SAVED STYLES</div>
+          <div id="saved-list" style="margin-top:6px;"></div>
+        </div>
+      </aside>
+
+      <!-- Center Stage -->
+      <main>
+        <div class="canvas-wrap">
+          <canvas id="stage-canvas" width="1080" height="1920" title="Scroll wheel to Scale Image • Drag to Move Image"></canvas>
+        </div>
+
+        <div class="player-dock" style="max-width:650px;">
+          <button id="btn-play" class="btn-soft" style="padding:6px 12px;">⏸ Pause</button>
+          <input id="scrub" type="range" min="0" max="10.8" step="0.02" value="0" />
+          <span id="time-label">0.0s / 10.8s</span>
+
+          <!-- Universal +s / -s Duration Control for BOTH Text & Video! -->
+          <div class="dur-stepper" title="កែ ឬ ថែមវិនាទី (s) សម្រាប់ទាំង Text និង Video">
+            <button id="btn-dur-minus" class="dur-btn">−1s</button>
+            <input id="dur-input" class="dur-inp" type="number" min="1.5" max="120" step="0.5" value="10.8" />
+            <span style="font-size:11px;color:var(--muted);padding-right:4px;">s</span>
+            <button id="btn-dur-plus" class="dur-btn">+1s</button>
+          </div>
+
+          <select id="text-bg-select" class="hidden" title="Preview BG" style="width:auto;background:var(--surface);color:var(--text);border:1px solid var(--border);padding:5px 8px;border-radius:8px;font-size:12px;">
+            <option value="checker" selected>Transparent</option>
+            <option value="dark">Dark BG</option>
+            <option value="green">Green</option>
+          </select>
+        </div>
+      </main>
+
+      <!-- Right Inspector: VIDEO MODE -->
+      <aside id="panel-video" class="right-panel">
+        <!-- 1. Images & Image Scale -->
+        <div class="card-group">
+          <div class="sec-label">
+            <span>១. រូបភាព &amp; SCALE</span>
+            <div class="quick-chips">
+              <button id="btn-reset-scale" class="chip">100%</button>
+              <button id="btn-clear-imgs" class="chip">Reset All</button>
+            </div>
+          </div>
+          <div id="drop-box" class="drop-box">
+            + ដាក់រូបភាព ឬ Ctrl+V Paste (1–6 សន្លឹក)
+            <input id="file-input" type="file" accept="image/*" multiple hidden />
+          </div>
+          <div id="thumb-grid" class="thumb-grid"></div>
+
+          <div class="slider-row">
+            <div class="slider-head">
+              <span>ពង្រីករូបខាងក្នុង (Scale Image <b id="sel-img-idx">#1</b>)</span>
+              <b id="img-scale-val" style="color:var(--text);">1.00x</b>
+            </div>
+            <input id="img-scale-slider" type="range" min="0.4" max="2.5" step="0.05" value="1" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-head">
+              <span>ទំហំស៊ុមទាំងមូល (Frame Scale)</span>
+              <b id="frame-scale-val" style="color:var(--text);">100%</b>
+            </div>
+            <input id="frame-scale-slider" type="range" min="0.65" max="1.3" step="0.05" value="1" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-head"><span>ទីតាំងលើ ↔ ក្រោម</span><span id="pos-val">លើ</span></div>
+            <input id="pos-slider" type="range" min="400" max="900" step="10" value="520" />
+          </div>
+        </div>
+
+        <!-- 2. Image Color / B&W / Blur -->
+        <div class="card-group">
+          <div class="sec-label">២. កែពណ៌រូប (COLOR / សខ្មៅ / ខៀវ / BLUR)</div>
+          <div class="mode-grid" id="mode-grid">
+            <button class="mode-btn active" data-mode="color">ដើម</button>
+            <button class="mode-btn" data-mode="bw">សខ្មៅ</button>
+            <button class="mode-btn" data-mode="white">ភ្លឺស</button>
+            <button class="mode-btn" data-mode="black">ងងឹត</button>
+            <button class="mode-btn" data-mode="blue">ខៀវ</button>
+          </div>
+          <div class="slider-row">
+            <div class="slider-head">
+              <span>Blur: <b id="blur-val" style="color:var(--text);">0px</b></span>
+              <div class="quick-chips">
+                <button class="chip" data-blur="0">0</button>
+                <button class="chip" data-blur="4">តិចៗ</button>
+                <button class="chip" data-blur="10">ខ្លាំង</button>
+              </div>
+            </div>
+            <input id="blur-slider" type="range" min="0" max="24" step="1" value="0" />
+          </div>
+        </div>
+
+        <!-- 3. Background Color -->
+        <div class="card-group">
+          <div class="sec-label">
+            <span>៣. ពណ៌ផ្ទៃខាងក្រោយ (BG)</span>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <label style="display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--accent);">
+                <input id="bg-nobg-toggle" type="checkbox" /> គ្មាន BG
+              </label>
+              <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+                <input id="particles-toggle" type="checkbox" checked /> ពពុះ
+              </label>
+            </div>
+          </div>
+          <div id="bg-swatches" class="bg-swatches"></div>
+          <div class="color-pair">
+            <label class="color-box"><input id="bg-top" type="color" value="#9AD7CB" /> ពណ៌លើ</label>
+            <label class="color-box"><input id="bg-bot" type="color" value="#FAF2DA" /> ពណ៌ក្រោម</label>
+          </div>
+        </div>
+
+        <!-- 4. Optional Text on Video -->
+        <div class="card-group">
+          <div class="sec-label">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text);">
+              <input id="vtext-toggle" type="checkbox" /> ៤. ដាក់អក្សរលើវីដេអូ (TEXT)
+            </label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+              <input id="vtext-card" type="checkbox" /> ប្រអប់
+            </label>
+          </div>
+          <div id="vtext-controls" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
+            <input id="vtext-head" type="text" value="បញ្ហា [សំខាន់] ដែលត្រូវដឹង!" placeholder="ចំណងជើង [Highlight]" />
+            <input id="vtext-sub" type="text" value="" placeholder="អក្សររង (ទុកទទេបាន)" />
+            <select id="vtext-font"></select>
+            <div class="color-pair">
+              <label class="color-box"><input id="vtext-color" type="color" value="#FFFFFF" /> ពណ៌អក្សរ</label>
+              <label class="color-box"><input id="vtext-pill-color" type="color" value="#F5B800" /> Highlight</label>
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span>ទំហំ &amp; ទីតាំងអក្សរ Y</span></div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <input id="vtext-size" type="range" min="28" max="68" value="44" />
+                <input id="vtext-y" type="range" min="180" max="1550" value="1060" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="export-area">
+          <button id="btn-export-video-nobg" class="btn-big-dl" style="background:var(--accent);color:#042014;">🎞 Download Video គ្មាន BG (.MOV ថ្លា)</button>
+          <button id="btn-export-video" class="btn-soft" style="width:100%;padding:10px;">⬇ Download Video មាន BG (.MP4/.WebM)</button>
+        </div>
+      </aside>
+
+      <!-- Right Inspector: CLEAN TEXT MODE -->
+      <aside id="panel-text" class="right-panel hidden">
+        <!-- 1. 8 Text Animations -->
+        <div class="card-group">
+          <div class="sec-label">
+            <span>១. ចលនាអក្សរ (ANIMATION)</span>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+              <input id="tanim-exit" type="checkbox" checked /> ចលនាចេញ
+            </label>
+          </div>
+          <div id="anim-grid" class="anim-grid"></div>
+          <div class="slider-row">
+            <div class="slider-head"><span>ល្បឿនចលនា (Speed)</span><b id="tanim-speed-val" style="color:var(--text);">1.0x</b></div>
+            <input id="tanim-speed" type="range" min="0.5" max="1.8" step="0.1" value="1" />
+          </div>
+        </div>
+
+        <!-- 2. Full-Frame Scale & Y/X Position -->
+        <div class="card-group">
+          <div class="sec-label">
+            <span>២. ទំហំ &amp; ទីតាំងពេញអេក្រង់</span>
+            <div class="quick-chips">
+              <button id="btn-tscale-100" class="chip">100%</button>
+              <button id="btn-tscale-full" class="chip" style="color:var(--gold);">ពេញអេក្រង់</button>
+            </div>
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-head"><span>ទំហំ Scale (រមូរ Mouse បាន)</span><b id="tcard-scale-val" style="color:var(--text);">100%</b></div>
+            <input id="tcard-scale" type="range" min="0.35" max="2.3" step="0.05" value="1" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-head">
+              <span>ទីតាំងលើ ↔ ក្រោម (Y): <b id="tcard-y-val" style="color:var(--text);">360px</b></span>
+              <div class="quick-chips">
+                <button class="chip" data-ty="280">លើ</button>
+                <button class="chip" data-ty="960">កណ្តាល</button>
+                <button class="chip" data-ty="1520">ក្រោម</button>
+              </div>
+            </div>
+            <input id="tcard-y" type="range" min="100" max="1820" step="10" value="360" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-head">
+              <span>ឆ្វេង ↔ ស្តាំ (X / Drag លើអេក្រង់)</span>
+              <button id="btn-tx-center" class="chip">កណ្តាល</button>
+            </div>
+            <input id="tcard-x" type="range" min="100" max="980" step="10" value="540" />
+          </div>
+        </div>
+
+        <!-- 3. Theme, Font, Photo & Text -->
+        <div class="card-group">
+          <div class="sec-label">
+            <span>៣. ពណ៌, FONT &amp; អក្សរ ([Highlight])</span>
+            <button id="btn-reset-text-tpl" class="chip">Reset អក្សរ</button>
+          </div>
+          <div id="text-theme-dots" class="theme-dots"></div>
+          <div class="color-pair">
+            <label class="color-box"><input id="ttext-color" type="color" value="#111827" /> ពណ៌អក្សរ</label>
+            <label class="color-box"><input id="taccent-color" type="color" value="#2563EB" /> Highlight</label>
+          </div>
+          <div class="quick-chips" style="flex-wrap:wrap;align-items:center;gap:6px;">
+            <span style="font-size:10.5px;color:var(--muted);">រហ័ស:</span>
+            <button class="chip" data-tcol="#FFFFFF" title="ស" style="border:1px solid var(--border);">ស</button>
+            <button class="chip" data-tcol="#111827" title="ខ្មៅ">ខ្មៅ</button>
+            <button class="chip" data-tcol="#FACC15" style="color:#FACC15;">លឿង</button>
+            <button class="chip" data-tcol="#3B82F6" style="color:#60A5FA;">ខៀវ</button>
+            <button class="chip" data-tcol="#10B981" style="color:#34D399;">បៃតង</button>
+            <button class="chip" data-tcol="#EF4444" style="color:#F87171;">ក្រហម</button>
+            <button class="chip" data-tcol="">Auto</button>
+          </div>
+          <select id="text-font-select"></select>
+
+          <div id="text-img-group" class="hidden" style="display:flex;flex-direction:column;gap:8px;padding-top:4px;">
+            <div id="tdrop-box" class="drop-box">
+              + ដាក់រូបភាព ឬ Ctrl+V Paste
+              <input id="tfile-input" type="file" accept="image/*" hidden />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head">
+                <span>ពង្រីករូបក្នុងស៊ុម: <b id="timg-scale-val" style="color:var(--text);">1.00x</b></span>
+                <button id="timg-reset" class="chip">1.0x</button>
+              </div>
+              <input id="timg-scale" type="range" min="0.4" max="2.5" step="0.05" value="1" />
+            </div>
+            <div class="sec-label" style="margin-top:2px;"><span>កែពណ៌រូប (សខ្មៅ / ខៀវ / Blur)</span></div>
+            <div class="mode-grid" id="tmode-grid">
+              <button class="mode-btn active" data-mode="color">ដើម</button>
+              <button class="mode-btn" data-mode="bw">សខ្មៅ</button>
+              <button class="mode-btn" data-mode="white">ភ្លឺស</button>
+              <button class="mode-btn" data-mode="black">ងងឹត</button>
+              <button class="mode-btn" data-mode="blue">ខៀវ</button>
+            </div>
+            <div class="slider-row">
+              <div class="slider-head">
+                <span>Blur: <b id="tblur-val" style="color:var(--text);">0px</b></span>
+                <div class="quick-chips">
+                  <button class="chip" data-tblur="0">0</button>
+                  <button class="chip" data-tblur="4">តិចៗ</button>
+                  <button class="chip" data-tblur="10">ខ្លាំង</button>
+                </div>
+              </div>
+              <input id="tblur-slider" type="range" min="0" max="24" step="1" value="0" />
+            </div>
+          </div>
+
+          <div id="text-fields" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+
+        <!-- 4. Export -->
+        <div class="export-area">
+          <div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--muted);">
+            <span>ទំហំ Export (PNG &amp; MOV):</span>
+            <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+              <input id="png-fullframe" type="checkbox" /> ពេញអេក្រង់ 9:16 (Full)
+            </label>
+          </div>
+          <button id="btn-dl-alpha" class="btn-big-dl">🎞 Download Video គ្មាន BG (.MOV ថ្លា)</button>
+          <div class="export-two">
+            <button id="btn-dl-png-main" class="btn-soft">⬇ PNG គ្មាន BG</button>
+            <button id="btn-dl-green" class="btn-soft">🟩 Green Video</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <div id="toast"></div>
+    <script type="module" src="js/app.js?v=6"></script>
+  </body>
+</html>
