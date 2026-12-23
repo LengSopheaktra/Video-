@@ -1,17 +1,18 @@
-import { BG_PRESETS, MOTION_STYLES } from "./styles.js?v=7";
-import { renderMotionFrame, createDemoImages } from "./motionRenderer.js?v=7";
-import { TEXT_THEMES, FONTS, TEXT_ANIMATIONS, TEXT_TEMPLATES } from "./textStyles.js?v=7";
-import { renderTextFrame } from "./textRenderer.js?v=7";
-import { sfx, SFX_PRESETS, buildChoreographedSfx } from "./sfx.js?v=7";
+import { BG_PRESETS, MOTION_STYLES } from "./styles.js?v=8";
+import { renderMotionFrame, createDemoImages } from "./motionRenderer.js?v=8";
+import { TEXT_THEMES, FONTS, TEXT_ANIMATIONS, TEXT_TEMPLATES } from "./textStyles.js?v=8";
+import { renderTextFrame } from "./textRenderer.js?v=8";
+import { sfx, SFX_PRESETS, buildChoreographedSfx } from "./sfx.js?v=8";
 import {
   loadUserSettings,
   saveUserSettings,
   savePhotosToDB,
   loadPhotosFromDB,
   clearPhotosInDB
-} from "./storage.js?v=7";
+} from "./storage.js?v=8";
 import {
   formatTimeShort,
+  readSubtitleFileText,
   parseSRT,
   formatSRT,
   extractAudioWavBase64,
@@ -20,7 +21,7 @@ import {
   parseCaptionProjectJSON,
   renderCaptionCompositeFrame,
   getActiveCue
-} from "./captionEngine.js?v=7";
+} from "./captionEngine.js?v=8";
 
 const STORAGE_GEMINI_KEY = "khmer_studio_gemini_key";
 const DEFAULT_CAPTION_CUES = [
@@ -1817,17 +1818,116 @@ function loadCaptionVideoFile(file) {
   capVideoEl.onseeked = () => draw();
 }
 
+// Sub-tab switcher for clean zero-scroll Caption Studio inspector
+function setCaptionSubTab(tabName) {
+  document.querySelectorAll(".cap-subtab").forEach((b) => b.classList.toggle("active", b.dataset.ctab === tabName));
+  ["media", "edit", "style"].forEach((t) => {
+    document.getElementById(`ctab-${t}`).classList.toggle("hidden", t !== tabName);
+  });
+}
+document.querySelectorAll(".cap-subtab").forEach((b) => {
+  b.onclick = () => setCaptionSubTab(b.dataset.ctab);
+});
+
+function setCapStatus(msg, isError = false) {
+  const el = document.getElementById("cap-ai-status");
+  if (!el) return;
+  if (!msg) { el.classList.add("hidden"); return; }
+  el.classList.remove("hidden");
+  el.textContent = msg;
+  el.style.color = isError ? "#f87171" : "var(--accent)";
+  el.style.background = isError ? "rgba(248,113,113,0.1)" : "rgba(52,211,153,0.1)";
+  el.style.borderColor = isError ? "rgba(248,113,113,0.35)" : "rgba(52,211,153,0.3)";
+}
+
+async function importSubtitleFile(file) {
+  if (!file) return;
+  try {
+    const raw = await readSubtitleFileText(file);
+    const cues = parseSRT(raw);
+    if (!cues.length) {
+      setCapStatus(`✕ ឯកសារ "${file.name}" មិនមាន Caption ត្រឹមត្រូវទេ`, true);
+      showToast("ឯកសារ .SRT មិនមាន Caption ត្រឹមត្រូវ!");
+      return;
+    }
+    state.caption.cues = cues;
+    state.caption.selectedCueIdx = 0;
+    state.time = Math.min(cues[0].end, cues[0].start + 0.5);
+    if (!state.caption.videoUrl) {
+      state.caption.duration = Math.max(4, cues[cues.length - 1].end);
+      document.getElementById("dur-input").value = Number(state.caption.duration.toFixed(1));
+    } else {
+      try { capVideoEl.currentTime = state.time; } catch {}
+    }
+    state.playing = false;
+    document.getElementById("btn-play").textContent = "▶ Play";
+    renderLeftList();
+    renderCaptionInspector();
+    scheduleAutoSave();
+    draw();
+    setCapStatus(`✓ បាន Import ${cues.length} Captions ពី "${file.name}"! ចុច tab "✏️ កែអក្សរ" ឬ "🎨 Style"`);
+    showToast(`បាន Import ${cues.length} Captions ពី ${file.name}!`);
+  } catch (err) {
+    setCapStatus(`✕ មិនអាចអាន File "${file.name}" បានទេ: ${err.message || err}`, true);
+    showToast("Import .SRT បរាជ័យ!");
+  }
+}
+
+async function handleCaptionDroppedFile(file) {
+  if (!file) return;
+  const name = (file.name || "").toLowerCase();
+  if (name.endsWith(".srt") || name.endsWith(".vtt") || name.endsWith(".txt")) {
+    return importSubtitleFile(file);
+  }
+  if (name.endsWith(".json")) {
+    try {
+      const proj = parseCaptionProjectJSON(await file.text());
+      if (proj.fitMode) state.caption.fitMode = proj.fitMode;
+      if (proj.globalStyle) state.caption.globalStyle = { ...state.caption.globalStyle, ...proj.globalStyle };
+      state.caption.cues = proj.cues;
+      state.caption.selectedCueIdx = 0;
+      if (!state.caption.videoUrl && proj.duration) state.caption.duration = proj.duration;
+      renderLeftList(); renderCaptionInspector(); scheduleAutoSave(); draw();
+      showToast(`បានបើក Project (${proj.cues.length} Captions)!`);
+    } catch { showToast("ឯកសារ Project មិនត្រឹមត្រូវ!"); }
+    return;
+  }
+  if (file.type.startsWith("video/") || /\.(mp4|mov|webm|mkv|m4v)$/.test(name)) {
+    return loadCaptionVideoFile(file);
+  }
+  showToast("សូមដាក់ Video (.MP4) ឬ Subtitle (.SRT / .VTT / .TXT)!");
+}
+
 const capDropVideo = document.getElementById("cap-drop-video");
 const capVideoInput = document.getElementById("cap-video-input");
 capDropVideo.onclick = () => capVideoInput.click();
-capVideoInput.onchange = (e) => { if (e.target.files?.[0]) loadCaptionVideoFile(e.target.files[0]); };
+capVideoInput.onchange = (e) => { if (e.target.files?.[0]) handleCaptionDroppedFile(e.target.files[0]); e.target.value = ""; };
 capDropVideo.ondragover = (e) => { e.preventDefault(); capDropVideo.classList.add("drag"); };
 capDropVideo.ondragleave = () => capDropVideo.classList.remove("drag");
 capDropVideo.ondrop = (e) => {
   e.preventDefault();
   capDropVideo.classList.remove("drag");
-  if (e.dataTransfer.files?.[0]) loadCaptionVideoFile(e.dataTransfer.files[0]);
+  for (const f of Array.from(e.dataTransfer.files || [])) handleCaptionDroppedFile(f);
 };
+
+const capDropSrt = document.getElementById("cap-drop-srt");
+capDropSrt.onclick = () => document.getElementById("cap-srt-input").click();
+capDropSrt.ondragover = (e) => { e.preventDefault(); capDropSrt.classList.add("drag"); };
+capDropSrt.ondragleave = () => capDropSrt.classList.remove("drag");
+capDropSrt.ondrop = (e) => {
+  e.preventDefault();
+  capDropSrt.classList.remove("drag");
+  for (const f of Array.from(e.dataTransfer.files || [])) handleCaptionDroppedFile(f);
+};
+
+// Allow dropping .SRT or Video anywhere in Caption Studio mode
+window.addEventListener("dragover", (e) => { if (state.appMode === "caption") e.preventDefault(); });
+window.addEventListener("drop", (e) => {
+  if (state.appMode !== "caption") return;
+  if (capDropVideo.contains(e.target) || capDropSrt.contains(e.target)) return;
+  e.preventDefault();
+  for (const f of Array.from(e.dataTransfer.files || [])) handleCaptionDroppedFile(f);
+});
 
 document.querySelectorAll("#cap-fit-grid .mode-btn").forEach((b) => {
   b.onclick = () => {
@@ -1849,23 +1949,23 @@ document.getElementById("btn-cap-ai").onclick = async () => {
   const btn = document.getElementById("btn-cap-ai");
   const apiKey = document.getElementById("cap-gemini-key").value.trim();
   if (!state.caption.videoFile) {
-    statusEl.textContent = "⚠ សូមដាក់ Video (.MP4) ជាមុន!";
+    setCapStatus("⚠ សូមដាក់ Video (.MP4) ជាមុន!", true);
     showToast("សូមដាក់ Video ជាមុន!");
     return;
   }
   if (!apiKey) {
-    statusEl.textContent = "⚠ សូមបញ្ចូល Google AI Studio Free API Key (ចុច 'យក Key Free ↗')!";
+    setCapStatus("⚠ សូមបញ្ចូល Google AI Studio Free API Key (ចុច 'យក Key Free ↗')!", true);
     showToast("ត្រូវការ Gemini Free API Key!");
     return;
   }
   try { localStorage.setItem(STORAGE_GEMINI_KEY, apiKey); } catch {}
   btn.disabled = true;
   btn.textContent = "⏳ កំពុងទាញសំឡេង...";
-  statusEl.textContent = "កំពុងស្រង់ Audio តូចៗពីវីដេអូ (ក្នុង Browser ផ្ទាល់)...";
+  setCapStatus("កំពុងស្រង់ Audio តូចៗពីវីដេអូ (ក្នុង Browser ផ្ទាល់)...");
   try {
     const audio = await extractAudioWavBase64(state.caption.videoFile);
     btn.textContent = "✨ AI កំពុងស្តាប់ & សរសេរ Caption...";
-    statusEl.textContent = `បានស្រង់សំឡេង ${(audio.bytes / 1024 / 1024).toFixed(2)} MB — កំពុងវិភាគភាសា...${audio.truncated ? " (កាត់ត្រឹម 4 នាទីដំបូង)" : ""}`;
+    setCapStatus(`បានស្រង់សំឡេង ${(audio.bytes / 1024 / 1024).toFixed(2)} MB — កំពុងវិភាគ...${audio.truncated ? " (4 នាទីដំបូង)" : ""}`);
     const res = await transcribeWithGemini({
       apiKey,
       audioBase64: audio.base64,
@@ -1876,7 +1976,7 @@ document.getElementById("btn-cap-ai").onclick = async () => {
     });
     state.caption.cues = res.cues;
     state.caption.selectedCueIdx = 0;
-    state.time = res.cues[0]?.start || 0;
+    state.time = Math.min(res.cues[0].end, res.cues[0].start + 0.5);
     if (state.caption.videoUrl) {
       try { capVideoEl.currentTime = state.time; } catch {}
     }
@@ -1884,34 +1984,23 @@ document.getElementById("btn-cap-ai").onclick = async () => {
     renderCaptionInspector();
     scheduleAutoSave();
     draw();
-    statusEl.textContent = `✓ បានបង្កើត ${res.cues.length} Captions (${res.model})! កែអក្សរ ឬ ដូរ Style បានភ្លាម។`;
+    setCapStatus(`✓ បានបង្កើត ${res.cues.length} Captions (${res.model})! ចុច tab "✏️ កែអក្សរ" ឬ "🎨 Style"`);
     showToast(`AI បង្កើតបាន ${res.cues.length} Captions!`);
   } catch (err) {
-    statusEl.textContent = `✕ Error: ${err.message || err}`;
+    setCapStatus(`✕ Error: ${err.message || err}`, true);
     showToast("AI Auto-Caption មិនជោគជ័យ!");
   } finally {
     btn.disabled = false;
-    btn.textContent = "✨ Auto-Caption ដោយ AI (Free)";
+    btn.textContent = "✨ បង្កើត Caption ដោយ AI";
   }
 };
 
-// Free SRT Import & Export
+// Free SRT / VTT / TXT Import & Export
 document.getElementById("btn-cap-import-srt").onclick = () => document.getElementById("cap-srt-input").click();
 document.getElementById("cap-srt-input").onchange = async (e) => {
   const f = e.target.files?.[0];
-  if (!f) return;
-  const cues = parseSRT(await f.text());
   e.target.value = "";
-  if (!cues.length) { showToast("ឯកសារ .SRT មិនមាន Caption ត្រឹមត្រូវ!"); return; }
-  state.caption.cues = cues;
-  state.caption.selectedCueIdx = 0;
-  state.time = cues[0].start;
-  if (!state.caption.videoUrl) state.caption.duration = Math.max(4, cues[cues.length - 1].end);
-  renderLeftList();
-  renderCaptionInspector();
-  scheduleAutoSave();
-  draw();
-  showToast(`បាន Import ${cues.length} Captions ពី .SRT!`);
+  if (f) await importSubtitleFile(f);
 };
 document.getElementById("btn-cap-export-srt").onclick = () => {
   if (!state.caption.cues.length) { showToast("មិនមាន Caption សម្រាប់ Export!"); return; }

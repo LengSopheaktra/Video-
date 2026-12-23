@@ -1,7 +1,7 @@
 // Free Caption Studio Engine: SRT Import/Export + Client-side Audio Extract + Gemini Free API (BYOK) + Project JSON + 9:16 Composite Renderer
 
-import { TEXT_TEMPLATES, TEXT_THEMES } from "./textStyles.js?v=7";
-import { renderTextFrame } from "./textRenderer.js?v=7";
+import { TEXT_TEMPLATES, TEXT_THEMES } from "./textStyles.js?v=8";
+import { renderTextFrame } from "./textRenderer.js?v=8";
 
 export function formatTimeShort(sec) {
   const s = Math.max(0, Number(sec) || 0);
@@ -21,34 +21,105 @@ function toSrtTimestamp(sec) {
 }
 
 function parseSrtTimestamp(str) {
-  const clean = str.trim().replace(",", ".");
-  const parts = clean.split(":");
-  if (parts.length !== 3) return 0;
-  return (parseFloat(parts[0]) || 0) * 3600 + (parseFloat(parts[1]) || 0) * 60 + (parseFloat(parts[2]) || 0);
+  const clean = String(str || "")
+    .trim()
+    .replace(/[,\u060C]/g, ".")
+    .replace(/[^\d:.]/g, "");
+  const parts = clean.split(":").map((x) => parseFloat(x) || 0);
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  if (parts.length === 1) return parts[0];
+  return 0;
 }
 
+// Auto-decode UTF-8 / UTF-16LE / UTF-16BE subtitle files cleanly (handles Windows Notepad & CapCut!)
+export async function readSubtitleFileText(file) {
+  const buf = await file.arrayBuffer();
+  const u8 = new Uint8Array(buf);
+  if (u8.length >= 2 && u8[0] === 0xFF && u8[1] === 0xFE) {
+    return new TextDecoder("utf-16le").decode(u8.subarray(2));
+  }
+  if (u8.length >= 2 && u8[0] === 0xFE && u8[1] === 0xFF) {
+    return new TextDecoder("utf-16be").decode(u8.subarray(2));
+  }
+  if (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) {
+    return new TextDecoder("utf-8").decode(u8.subarray(3));
+  }
+  // Heuristic: many null bytes means UTF-16 without BOM
+  let nulls = 0;
+  const sample = Math.min(u8.length, 200);
+  for (let i = 0; i < sample; i++) if (u8[i] === 0) nulls++;
+  if (sample > 10 && nulls / sample > 0.25) {
+    return new TextDecoder("utf-16le").decode(u8);
+  }
+  return new TextDecoder("utf-8").decode(u8);
+}
+
+const TIME_LINE_RE = /^\s*((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[,.]\d{1,3})?)\s*(?:-->|->|–>|—>)\s*((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[,.]\d{1,3})?)/;
+
 export function parseSRT(rawText) {
-  const text = (rawText || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  const blocks = text.split(/\n{2,}/);
+  const text = String(rawText || "")
+    .replace(/^\uFEFF/, "")
+    .replace(/\u200B/g, "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n");
+  const lines = text.split("\n");
   const cues = [];
-  for (const blk of blocks) {
-    const lines = blk.split("\n").map((l) => l.trim()).filter(Boolean);
-    if (!lines.length) continue;
-    const timeIdx = lines.findIndex((l) => l.includes("-->"));
-    if (timeIdx === -1) continue;
-    const [sStr, eStr] = lines[timeIdx].split("-->").map((x) => x.trim().split(" ")[0]);
-    const start = Number(parseSrtTimestamp(sStr).toFixed(2));
-    const end = Number(Math.max(start + 0.3, parseSrtTimestamp(eStr)).toFixed(2));
-    const body = lines.slice(timeIdx + 1).join(" ").replace(/<[^>]+>/g, "").trim();
-    if (!body) continue;
-    cues.push({
-      id: `c_${Date.now()}_${cues.length}`,
-      start,
-      end,
-      text: body,
-      override: null // null = use global caption style; object = per-cue style override
+
+  let i = 0;
+  while (i < lines.length) {
+    const m = lines[i].match(TIME_LINE_RE);
+    if (!m) { i++; continue; }
+
+    const start = Number(Math.max(0, parseSrtTimestamp(m[1])).toFixed(2));
+    const end = Number(Math.max(start + 0.3, parseSrtTimestamp(m[2])).toFixed(2));
+    i++;
+
+    const bodyLines = [];
+    while (i < lines.length) {
+      const cur = lines[i];
+      const trimmed = cur.trim();
+      if (!trimmed) { i++; break; }
+      if (TIME_LINE_RE.test(trimmed)) break;
+      // Stop if this line is a bare sequence number right before a timestamp line
+      if (/^\d+$/.test(trimmed) && i + 1 < lines.length && TIME_LINE_RE.test(lines[i + 1].trim())) {
+        break;
+      }
+      bodyLines.push(trimmed.replace(/<[^>]+>/g, "").replace(/\{[^}]*\}/g, ""));
+      i++;
+    }
+
+    const body = bodyLines.join(" ").replace(/\s+/g, " ").trim();
+    if (body) {
+      cues.push({
+        id: `c_${Date.now()}_${cues.length}`,
+        start,
+        end,
+        text: body,
+        override: null
+      });
+    }
+  }
+
+  // Fallback for plain .txt script files with no timestamps: auto-time each line
+  if (!cues.length && !text.includes("-->")) {
+    const plainLines = lines
+      .map((l) => l.trim())
+      .filter((l) => l && !/^WEBVTT/i.test(l) && !/^\d+$/.test(l));
+    let cursor = 0;
+    plainLines.forEach((line, idx) => {
+      const dur = Math.max(1.8, Math.min(4.0, line.length * 0.085));
+      cues.push({
+        id: `t_${Date.now()}_${idx}`,
+        start: Number(cursor.toFixed(2)),
+        end: Number((cursor + dur).toFixed(2)),
+        text: line,
+        override: null
+      });
+      cursor += dur;
     });
   }
+
   return cues.sort((a, b) => a.start - b.start);
 }
 
