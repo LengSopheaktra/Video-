@@ -1,15 +1,15 @@
-import { BG_PRESETS, MOTION_STYLES } from "./styles.js?v=11";
-import { renderMotionFrame, createDemoImages } from "./motionRenderer.js?v=11";
-import { TEXT_THEMES, FONTS, TEXT_ANIMATIONS, TEXT_TEMPLATES } from "./textStyles.js?v=11";
-import { renderTextFrame } from "./textRenderer.js?v=11";
-import { sfx, SFX_PRESETS, buildChoreographedSfx } from "./sfx.js?v=11";
+import { BG_PRESETS, MOTION_STYLES } from "./styles.js?v=12";
+import { renderMotionFrame, createDemoImages } from "./motionRenderer.js?v=12";
+import { TEXT_THEMES, FONTS, TEXT_ANIMATIONS, TEXT_TEMPLATES } from "./textStyles.js?v=12";
+import { renderTextFrame } from "./textRenderer.js?v=12";
+import { sfx, SFX_PRESETS, buildChoreographedSfx } from "./sfx.js?v=12";
 import {
   loadUserSettings,
   saveUserSettings,
   savePhotosToDB,
   loadPhotosFromDB,
   clearPhotosInDB
-} from "./storage.js?v=11";
+} from "./storage.js?v=12";
 import {
   formatTimeShort,
   readSubtitleFileText,
@@ -22,7 +22,7 @@ import {
   renderCaptionCompositeFrame,
   getActiveCue,
   SNAP_GUIDES
-} from "./captionEngine.js?v=11";
+} from "./captionEngine.js?v=12";
 
 const STORAGE_GEMINI_KEY = "khmer_studio_gemini_key";
 const DEFAULT_CAPTION_CUES = [
@@ -123,6 +123,7 @@ const state = {
     showGuides: true,
     isDraggingGuide: false,
     tlZoom: 90, // pixels per second on CapCut timeline
+    tlHeight: 150, // resizable Premiere-style timeline height
     logoImg: demoBitmaps[0],
     globalStyle: {
       templateId: "clean-caption-box",
@@ -214,6 +215,7 @@ function restoreSavedSession() {
     state.caption.autoHighlight = c.autoHighlight ?? true;
     state.caption.showGuides = c.showGuides ?? true;
     state.caption.tlZoom = Math.min(260, Math.max(30, Number(c.tlZoom) || 90));
+    state.caption.tlHeight = Math.min(380, Math.max(118, Number(c.tlHeight) || 150));
     if (c.globalStyle && typeof c.globalStyle === "object") {
       state.caption.globalStyle = { ...state.caption.globalStyle, ...c.globalStyle };
     }
@@ -291,6 +293,7 @@ function scheduleAutoSave(savePhotos = false) {
         autoHighlight: state.caption.autoHighlight,
         showGuides: state.caption.showGuides,
         tlZoom: state.caption.tlZoom,
+        tlHeight: state.caption.tlHeight,
         globalStyle: state.caption.globalStyle,
         cues: state.caption.cues
       }
@@ -403,7 +406,13 @@ function applyModeUI(mode) {
   document.getElementById("saved-styles-wrap").classList.toggle("hidden", mode === "caption");
   document.getElementById("cap-timeline-wrap").classList.toggle("hidden", mode !== "caption");
   const stageCanvasEl = document.getElementById("stage-canvas");
-  if (stageCanvasEl) stageCanvasEl.style.maxHeight = mode === "caption" ? "calc(100vh - 285px)" : "calc(100vh - 160px)";
+  if (stageCanvasEl) {
+    stageCanvasEl.style.maxHeight = mode === "caption"
+      ? `calc(100vh - ${145 + (state.caption.tlHeight || 150)}px)`
+      : "calc(100vh - 160px)";
+  }
+  const tlWrap = document.getElementById("cap-timeline-wrap");
+  if (tlWrap && mode === "caption") tlWrap.style.height = `${state.caption.tlHeight || 150}px`;
   document.getElementById("left-title").textContent =
     mode === "video" ? "VIDEO MOTION STYLES (10)" : mode === "text" ? "CLEAN TEXT STYLES (18)" : `CAPTIONS (${state.caption.cues.length})`;
   document.getElementById("dur-input").value = Number(activeDuration().toFixed(1));
@@ -1829,7 +1838,95 @@ function syncCaptionStyleUI() {
   document.getElementById("btn-scope-one").classList.toggle("active", state.caption.styleScope === "one");
 }
 
-// ==================== CAPCUT-STYLE INTERACTIVE TIMELINE ====================
+// ==================== PREMIERE / CAPCUT RESIZABLE MULTI-TRACK TIMELINE ====================
+const capUndoStack = [];
+function pushCapUndo() {
+  capUndoStack.push(JSON.stringify({
+    cues: state.caption.cues,
+    selectedCueIdx: state.caption.selectedCueIdx,
+    globalStyle: state.caption.globalStyle
+  }));
+  if (capUndoStack.length > 30) capUndoStack.shift();
+}
+function performCapUndo() {
+  if (!capUndoStack.length) { showToast("គ្មានអ្វីសម្រាប់ Undo ទេ"); return; }
+  const snap = JSON.parse(capUndoStack.pop());
+  state.caption.cues = snap.cues || [];
+  state.caption.selectedCueIdx = Math.max(0, Math.min(snap.selectedCueIdx || 0, Math.max(0, state.caption.cues.length - 1)));
+  if (snap.globalStyle) state.caption.globalStyle = snap.globalStyle;
+  renderLeftList();
+  renderCaptionInspector();
+  scheduleAutoSave();
+  draw();
+  showToast("↶ បាន Undo!");
+}
+
+function applyTimelineHeight(px) {
+  const h = Math.min(380, Math.max(118, Math.round(px)));
+  state.caption.tlHeight = h;
+  const wrap = document.getElementById("cap-timeline-wrap");
+  if (wrap) wrap.style.height = `${h}px`;
+  const sc = document.getElementById("stage-canvas");
+  if (sc && state.appMode === "caption") {
+    sc.style.maxHeight = `calc(100vh - ${145 + h}px)`;
+  }
+}
+
+// Drag the top splitter bar up/down like Premiere Pro!
+const tlSplitter = document.getElementById("tl-splitter");
+tlSplitter.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  tlSplitter.classList.add("dragging");
+  const startY = e.clientY;
+  const startH = state.caption.tlHeight || 150;
+  const onMove = (me) => applyTimelineHeight(startH + (startY - me.clientY));
+  const onUp = () => {
+    tlSplitter.classList.remove("dragging");
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    scheduleAutoSave();
+  };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+});
+tlSplitter.addEventListener("dblclick", () => {
+  applyTimelineHeight(150);
+  scheduleAutoSave();
+  showToast("Reset ទំហំ Timeline!");
+});
+
+function snapTimelineTime(rawT, ignoreCueIdx, pxPerSec) {
+  const tolSec = 10 / Math.max(20, pxPerSec);
+  const targets = [0, state.time];
+  state.caption.cues.forEach((c, i) => {
+    if (i === ignoreCueIdx) return;
+    targets.push(c.start, c.end);
+  });
+  let best = rawT;
+  let bestDiff = tolSec;
+  let snappedTo = null;
+  for (const tg of targets) {
+    const d = Math.abs(rawT - tg);
+    if (d <= bestDiff) {
+      bestDiff = d;
+      best = tg;
+      snappedTo = tg;
+    }
+  }
+  return { t: Number(Math.max(0, best).toFixed(2)), snappedTo };
+}
+
+function showSnapLine(tSec) {
+  const sl = document.getElementById("tl-snapline");
+  if (!sl) return;
+  if (tSec === null || tSec === undefined) {
+    sl.classList.add("hidden");
+    return;
+  }
+  sl.classList.remove("hidden");
+  sl.style.left = `${tSec * (state.caption.tlZoom || 90)}px`;
+}
+
 function updateTimelinePlayhead() {
   const ph = document.getElementById("tl-playhead");
   if (!ph || state.appMode !== "caption") return;
@@ -1842,14 +1939,22 @@ function renderCaptionTimeline() {
   const inner = document.getElementById("tl-inner");
   const ruler = document.getElementById("tl-ruler");
   const track = document.getElementById("tl-track");
+  const vbar = document.getElementById("tl-vbar");
   if (!inner || !ruler || !track) return;
 
   const pxPerSec = state.caption.tlZoom || 90;
   const dur = Math.max(activeDuration(), 6);
-  const totalW = Math.max(720, Math.ceil((dur + 1) * pxPerSec));
+  const totalW = Math.max(760, Math.ceil((dur + 1.5) * pxPerSec));
   inner.style.width = `${totalW}px`;
 
-  // Time Ruler Ticks
+  if (vbar) {
+    vbar.style.width = `${Math.max(80, activeDuration() * pxPerSec)}px`;
+    vbar.textContent = state.caption.videoName
+      ? `🎬 ${state.caption.videoName} (${activeDuration().toFixed(1)}s)`
+      : `🎬 Stage 9:16 (${activeDuration().toFixed(1)}s)`;
+  }
+
+  // Time Ruler Ticks + Sub-second ticks when zoomed in!
   ruler.innerHTML = "";
   const stepSec = pxPerSec < 50 ? 2 : 1;
   for (let s = 0; s <= Math.ceil(dur); s += stepSec) {
@@ -1858,9 +1963,15 @@ function renderCaptionTimeline() {
     tk.style.left = `${s * pxPerSec}px`;
     tk.textContent = `${s}s`;
     ruler.appendChild(tk);
+    if (pxPerSec >= 100 && s < Math.ceil(dur)) {
+      const sub = document.createElement("div");
+      sub.className = "tl-subtick";
+      sub.style.left = `${(s + 0.5) * pxPerSec}px`;
+      ruler.appendChild(sub);
+    }
   }
 
-  // Draggable & Trimmable Caption Clip Blocks
+  // Draggable & Trimmable Caption Clip Blocks (with Magnetic Snap!)
   track.innerHTML = "";
   state.caption.cues.forEach((cue, idx) => {
     const clip = document.createElement("div");
@@ -1884,6 +1995,7 @@ function renderCaptionTimeline() {
     const startDrag = (ev, mode) => {
       ev.stopPropagation();
       ev.preventDefault();
+      pushCapUndo();
       state.caption.selectedCueIdx = idx;
       const startX = ev.clientX;
       const origStart = cue.start;
@@ -1894,15 +2006,33 @@ function renderCaptionTimeline() {
 
       const onMove = (me) => {
         const dt = (me.clientX - startX) / pxPerSec;
+        let snapMark = null;
         if (mode === "move") {
-          const ns = Math.max(0, Number((origStart + dt).toFixed(2)));
-          cue.start = ns;
-          cue.end = Number((ns + span).toFixed(2));
+          const rawS = Math.max(0, origStart + dt);
+          const sSnap = snapTimelineTime(rawS, idx, pxPerSec);
+          const eSnap = snapTimelineTime(rawS + span, idx, pxPerSec);
+          if (sSnap.snappedTo !== null) {
+            cue.start = sSnap.t;
+            cue.end = Number((sSnap.t + span).toFixed(2));
+            snapMark = sSnap.snappedTo;
+          } else if (eSnap.snappedTo !== null) {
+            cue.end = eSnap.t;
+            cue.start = Math.max(0, Number((eSnap.t - span).toFixed(2)));
+            snapMark = eSnap.snappedTo;
+          } else {
+            cue.start = Number(rawS.toFixed(2));
+            cue.end = Number((rawS + span).toFixed(2));
+          }
         } else if (mode === "left") {
-          cue.start = Math.max(0, Math.min(origEnd - 0.35, Number((origStart + dt).toFixed(2))));
+          const sSnap = snapTimelineTime(Math.max(0, Math.min(origEnd - 0.35, origStart + dt)), idx, pxPerSec);
+          cue.start = Math.min(origEnd - 0.35, sSnap.t);
+          snapMark = sSnap.snappedTo;
         } else if (mode === "right") {
-          cue.end = Math.max(origStart + 0.35, Number((origEnd + dt).toFixed(2)));
+          const eSnap = snapTimelineTime(Math.max(origStart + 0.35, origEnd + dt), idx, pxPerSec);
+          cue.end = Math.max(origStart + 0.35, eSnap.t);
+          snapMark = eSnap.snappedTo;
         }
+        showSnapLine(snapMark);
         clip.style.left = `${cue.start * pxPerSec}px`;
         clip.style.width = `${Math.max(22, (cue.end - cue.start) * pxPerSec)}px`;
         document.getElementById("cap-cue-start").value = cue.start;
@@ -1910,9 +2040,14 @@ function renderCaptionTimeline() {
         draw();
       };
       const onUp = () => {
+        showSnapLine(null);
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
-        state.time = Number((cue.start + Math.min(0.45, (cue.end - cue.start) * 0.4)).toFixed(2));
+        if (Math.abs(cue.start - origStart) > 0.01 || Math.abs(cue.end - origEnd) > 0.01) {
+          state.time = Number((cue.start + Math.min(0.45, (cue.end - cue.start) * 0.4)).toFixed(2));
+        } else {
+          state.time = Number((cue.start + Math.min(0.45, (cue.end - cue.start) * 0.4)).toFixed(2));
+        }
         if (state.caption.videoUrl) try { capVideoEl.currentTime = state.time; } catch {}
         renderLeftList();
         renderCaptionTimeline();
@@ -1930,6 +2065,57 @@ function renderCaptionTimeline() {
   });
 
   updateTimelinePlayhead();
+}
+
+// Ctrl + Mouse Wheel zooms timeline centered around cursor (just like Premiere Pro!)
+const tlScrollEl = document.getElementById("tl-scroll");
+tlScrollEl.addEventListener("wheel", (e) => {
+  if (state.appMode !== "caption") return;
+  if (e.ctrlKey || e.metaKey) {
+    e.preventDefault();
+    const rect = tlScrollEl.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left + tlScrollEl.scrollLeft;
+    const oldZoom = state.caption.tlZoom || 90;
+    const focusTime = mouseX / oldZoom;
+    const factor = e.deltaY < 0 ? 1.18 : 0.85;
+    state.caption.tlZoom = Math.min(260, Math.max(30, Math.round(oldZoom * factor)));
+    renderCaptionTimeline();
+    tlScrollEl.scrollLeft = Math.max(0, focusTime * state.caption.tlZoom - (e.clientX - rect.left));
+    scheduleAutoSave();
+  } else if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+    e.preventDefault();
+    tlScrollEl.scrollLeft += e.deltaY;
+  }
+}, { passive: false });
+
+function splitAtPlayhead() {
+  const hit = getActiveCue(state.caption.cues, state.time);
+  const idx = hit ? hit.index : state.caption.selectedCueIdx;
+  const cue = state.caption.cues[idx];
+  if (!cue) return;
+  pushCapUndo();
+  const usePlayhead = hit && state.time > cue.start + 0.35 && state.time < cue.end - 0.35;
+  const midT = usePlayhead ? Number(state.time.toFixed(2)) : Number(((cue.start + cue.end) / 2).toFixed(2));
+  const words = cue.text.trim().split(/\s+/);
+  const midW = Math.max(1, Math.ceil(words.length / 2));
+  const part1 = words.length > 1 ? words.slice(0, midW).join(" ") : cue.text;
+  const part2 = words.length > 1 ? words.slice(midW).join(" ") : cue.text;
+  const oldEnd = cue.end;
+  cue.end = midT;
+  cue.text = part1;
+  state.caption.cues.splice(idx + 1, 0, {
+    id: `c_${Date.now()}`,
+    start: midT,
+    end: Math.max(midT + 0.4, oldEnd),
+    text: part2,
+    override: cue.override ? { ...cue.override } : null
+  });
+  state.caption.selectedCueIdx = idx + 1;
+  renderLeftList();
+  renderCaptionInspector();
+  scheduleAutoSave();
+  draw();
+  showToast("✂ បាន Split ជា 2 Captions!");
 }
 
 function scrubTimelineAtEvent(e) {
@@ -1955,9 +2141,39 @@ document.getElementById("tl-ruler").addEventListener("pointerdown", (e) => {
   window.addEventListener("pointerup", onUp);
 });
 
-document.getElementById("btn-tl-add").onclick = () => document.getElementById("btn-cap-add").click();
-document.getElementById("btn-tl-del").onclick = () => document.getElementById("btn-cap-del").click();
-document.getElementById("btn-tl-split").onclick = () => document.getElementById("btn-cap-split").click();
+document.getElementById("btn-tl-add").onclick = () => { pushCapUndo(); document.getElementById("btn-cap-add").click(); };
+document.getElementById("btn-tl-del").onclick = () => { pushCapUndo(); document.getElementById("btn-cap-del").click(); };
+document.getElementById("btn-tl-split").onclick = splitAtPlayhead;
+document.getElementById("btn-tl-undo").onclick = performCapUndo;
+
+// Keyboard shortcuts (CapCut / Premiere Pro style!)
+window.addEventListener("keydown", (e) => {
+  const tag = (document.activeElement?.tagName || "").toLowerCase();
+  const isTyping = tag === "input" || tag === "textarea" || tag === "select";
+  if (state.appMode !== "caption") return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !isTyping) {
+    e.preventDefault(); performCapUndo(); return;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+    e.preventDefault(); splitAtPlayhead(); return;
+  }
+  if (isTyping) return;
+  if (e.code === "Space") {
+    e.preventDefault(); document.getElementById("btn-play").click();
+  } else if (e.key.toLowerCase() === "s") {
+    e.preventDefault(); splitAtPlayhead();
+  } else if (e.key === "Delete" || e.key === "Backspace") {
+    e.preventDefault(); pushCapUndo(); document.getElementById("btn-cap-del").click();
+  } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    e.preventDefault();
+    const step = e.shiftKey ? 1.0 : 0.1;
+    state.playing = false;
+    document.getElementById("btn-play").textContent = "▶ Play";
+    state.time = Math.max(0, Math.min(activeDuration(), Number((state.time + (e.key === "ArrowRight" ? step : -step)).toFixed(2))));
+    if (state.caption.videoUrl) try { capVideoEl.pause(); capVideoEl.currentTime = state.time; } catch {}
+    draw();
+  }
+});
 document.getElementById("btn-tl-guides").onclick = () => {
   state.caption.showGuides = !state.caption.showGuides;
   syncCaptionStyleUI();

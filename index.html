@@ -443,18 +443,43 @@
         background: radial-gradient(circle at 50% 45%, #161b28 0%, #090b10 100%);
         min-height: 0;
       }
-      /* CapCut-Style Interactive Caption Timeline */
+      /* Premiere / CapCut Resizable Multi-Track Timeline */
       .cap-timeline-wrap {
         width: 100%;
-        max-width: 780px;
+        max-width: 920px;
         background: var(--panel);
         border: 1px solid var(--border);
         border-radius: 13px;
-        padding: 8px 10px 10px;
+        padding: 0 10px 10px;
         display: flex;
         flex-direction: column;
         gap: 6px;
         flex-shrink: 0;
+        height: 150px;
+        min-height: 118px;
+        max-height: 380px;
+      }
+      .tl-splitter {
+        height: 10px;
+        cursor: ns-resize;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        margin: 0 -10px;
+        border-radius: 13px 13px 0 0;
+      }
+      .tl-splitter::before {
+        content: "";
+        width: 44px;
+        height: 3px;
+        border-radius: 99px;
+        background: rgba(255,255,255,0.18);
+        transition: 0.15s ease;
+      }
+      .tl-splitter:hover::before, .tl-splitter.dragging::before {
+        background: #38bdf8;
+        width: 68px;
       }
       .tl-bar {
         display: flex;
@@ -462,6 +487,7 @@
         justify-content: space-between;
         gap: 6px;
         flex-wrap: wrap;
+        flex-shrink: 0;
       }
       .tl-actions { display: flex; align-items: center; gap: 5px; }
       .tl-btn {
@@ -475,20 +501,63 @@
       }
       .tl-btn:hover { background: var(--surface-hover); border-color: rgba(56,189,248,0.45); }
       .tl-btn.active { background: rgba(56,189,248,0.18); color: #38bdf8; border-color: #38bdf8; }
+      .tl-body {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 34px 1fr;
+        background: #090b10;
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        overflow: hidden;
+      }
+      .tl-labels {
+        display: flex;
+        flex-direction: column;
+        border-right: 1px solid rgba(255,255,255,0.08);
+        background: #0d1017;
+      }
+      .tl-lbl-top { height: 22px; border-bottom: 1px solid rgba(255,255,255,0.08); flex-shrink: 0; }
+      .tl-lbl-t1 {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 10px;
+        font-weight: 700;
+        color: #38bdf8;
+        border-bottom: 1px solid rgba(255,255,255,0.06);
+      }
+      .tl-lbl-v1 {
+        height: 28px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 10px;
+        font-weight: 700;
+        color: #34d399;
+      }
       .tl-scroll {
         position: relative;
         overflow-x: auto;
         overflow-y: hidden;
-        background: #090b10;
-        border: 1px solid var(--border);
-        border-radius: 9px;
-        padding-bottom: 6px;
         user-select: none;
+        height: 100%;
       }
-      .tl-canvas-inner { position: relative; min-width: 100%; height: 74px; }
+      .tl-canvas-inner {
+        position: relative;
+        min-width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+      }
       .tl-ruler {
         position: relative;
         height: 22px;
+        flex-shrink: 0;
         border-bottom: 1px solid rgba(255,255,255,0.08);
         cursor: ew-resize;
       }
@@ -496,7 +565,7 @@
         position: absolute;
         top: 0;
         bottom: 0;
-        border-left: 1px solid rgba(255,255,255,0.12);
+        border-left: 1px solid rgba(255,255,255,0.14);
         font-family: "JetBrains Mono", monospace;
         font-size: 9.5px;
         color: var(--muted);
@@ -504,13 +573,51 @@
         padding-top: 2px;
         pointer-events: none;
       }
-      .tl-track { position: relative; height: 46px; margin-top: 4px; }
+      .tl-subtick {
+        position: absolute;
+        bottom: 0;
+        height: 6px;
+        border-left: 1px solid rgba(255,255,255,0.08);
+        pointer-events: none;
+      }
+      .tl-track {
+        position: relative;
+        flex: 1;
+        min-height: 38px;
+        border-bottom: 1px solid rgba(255,255,255,0.06);
+      }
+      .tl-vtrack {
+        position: relative;
+        height: 28px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+      }
+      .tl-vbar {
+        position: absolute;
+        left: 0;
+        top: 4px;
+        bottom: 4px;
+        background: linear-gradient(90deg, rgba(52,211,153,0.22) 0%, rgba(16,185,129,0.16) 100%);
+        border: 1px solid rgba(52,211,153,0.45);
+        border-radius: 5px;
+        display: flex;
+        align-items: center;
+        padding: 0 8px;
+        font-size: 10px;
+        font-weight: 600;
+        color: #6ee7b7;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        pointer-events: none;
+      }
       .tl-clip {
         position: absolute;
-        top: 4px;
-        height: 36px;
-        background: rgba(56, 189, 248, 0.2);
-        border: 1.5px solid rgba(56, 189, 248, 0.65);
+        top: 5px;
+        bottom: 5px;
+        background: rgba(56, 189, 248, 0.22);
+        border: 1.5px solid rgba(56, 189, 248, 0.7);
         border-radius: 7px;
         display: flex;
         align-items: center;
@@ -518,12 +625,14 @@
         cursor: grab;
         overflow: hidden;
         min-width: 22px;
+        transition: background 0.1s ease;
       }
+      .tl-clip:hover { background: rgba(56, 189, 248, 0.30); }
       .tl-clip:active { cursor: grabbing; }
       .tl-clip.active {
-        background: rgba(56, 189, 248, 0.34);
+        background: rgba(56, 189, 248, 0.38);
         border-color: #7dd3fc;
-        box-shadow: 0 0 0 1px #38bdf8, 0 4px 12px rgba(56,189,248,0.22);
+        box-shadow: 0 0 0 1px #38bdf8, 0 4px 14px rgba(56,189,248,0.24);
       }
       .tl-clip.custom { border-color: #f5b800; }
       .tl-clip-txt {
@@ -540,13 +649,23 @@
         position: absolute;
         top: 0;
         bottom: 0;
-        width: 8px;
+        width: 9px;
         cursor: ew-resize;
         z-index: 3;
       }
-      .tl-h:hover { background: rgba(255,255,255,0.25); }
+      .tl-h:hover { background: rgba(255,255,255,0.32); }
       .tl-h-l { left: 0; border-radius: 6px 0 0 6px; }
       .tl-h-r { right: 0; border-radius: 0 6px 6px 0; }
+      .tl-snapline {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 1.5px;
+        background: #38bdf8;
+        box-shadow: 0 0 8px #38bdf8;
+        pointer-events: none;
+        z-index: 5;
+      }
       .tl-playhead {
         position: absolute;
         top: 0;
@@ -859,26 +978,38 @@
           </select>
         </div>
 
-        <!-- CapCut-Style Interactive Timeline (Shown in Caption Studio Mode) -->
+        <!-- Premiere / CapCut Resizable Multi-Track Timeline -->
         <div id="cap-timeline-wrap" class="cap-timeline-wrap hidden">
+          <div id="tl-splitter" class="tl-splitter" title="អូសឡើង/ចុះដើម្បីពង្រីក ឬ បង្រួម Timeline (Double-click Reset)"></div>
           <div class="tl-bar">
             <div class="tl-actions">
               <button id="btn-tl-add" class="tl-btn" style="color:#38bdf8;">+ បន្ថែម</button>
-              <button id="btn-tl-split" class="tl-btn">✂ Split</button>
-              <button id="btn-tl-del" class="tl-btn" style="color:#f87171;">🗑 លុប</button>
+              <button id="btn-tl-split" class="tl-btn" title="Shortcut: Ctrl+B ឬ S">✂ Split</button>
+              <button id="btn-tl-del" class="tl-btn" style="color:#f87171;" title="Shortcut: Delete">🗑 លុប</button>
+              <button id="btn-tl-undo" class="tl-btn" title="Shortcut: Ctrl+Z">↶ Undo</button>
               <button id="btn-tl-guides" class="tl-btn active" title="Show UP / MID / DOWN / Center X Guides">📐 Guides</button>
             </div>
             <div class="tl-actions">
+              <span id="tl-snap-hint" style="font-size:10px;color:#38bdf8;margin-right:4px;">🧲 Snap</span>
               <span style="font-size:10.5px;color:var(--muted);">Zoom:</span>
               <button id="btn-tl-zout" class="tl-btn">−</button>
               <button id="btn-tl-zin" class="tl-btn">+</button>
             </div>
           </div>
-          <div id="tl-scroll" class="tl-scroll">
-            <div id="tl-inner" class="tl-canvas-inner">
-              <div id="tl-ruler" class="tl-ruler" title="Click ឬ Drag ដើម្បីរំកិល Playhead"></div>
-              <div id="tl-track" class="tl-track"></div>
-              <div id="tl-playhead" class="tl-playhead" style="left:0px;"></div>
+          <div class="tl-body">
+            <div class="tl-labels">
+              <div class="tl-lbl-top"></div>
+              <div class="tl-lbl-t1" title="Caption Track">T1</div>
+              <div class="tl-lbl-v1" title="Video Track">V1</div>
+            </div>
+            <div id="tl-scroll" class="tl-scroll">
+              <div id="tl-inner" class="tl-canvas-inner">
+                <div id="tl-ruler" class="tl-ruler" title="Click ឬ Drag ដើម្បីរំកិល Playhead • Ctrl+Wheel = Zoom"></div>
+                <div id="tl-track" class="tl-track"></div>
+                <div id="tl-vtrack" class="tl-vtrack"><div id="tl-vbar" class="tl-vbar">🎬 No Video</div></div>
+                <div id="tl-snapline" class="tl-snapline hidden" style="left:0px;"></div>
+                <div id="tl-playhead" class="tl-playhead" style="left:0px;"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -1308,6 +1439,6 @@
     </div>
 
     <div id="toast"></div>
-    <script type="module" src="js/app.js?v=11"></script>
+    <script type="module" src="js/app.js?v=12"></script>
   </body>
 </html>

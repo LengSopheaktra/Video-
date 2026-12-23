@@ -1,7 +1,7 @@
 // Free Caption Studio Engine: SRT Import/Export + Client-side Audio Extract + Gemini Free API (BYOK) + Project JSON + 9:16 Composite Renderer
 
-import { TEXT_TEMPLATES, TEXT_THEMES } from "./textStyles.js?v=11";
-import { renderTextFrame } from "./textRenderer.js?v=11";
+import { TEXT_TEMPLATES, TEXT_THEMES } from "./textStyles.js?v=12";
+import { renderTextFrame } from "./textRenderer.js?v=12";
 
 export function formatTimeShort(sec) {
   const s = Math.max(0, Number(sec) || 0);
@@ -554,5 +554,29 @@ export function renderCaptionCompositeFrame(ctx, videoEl, capState, t, opts = {}
     }, localT, { exportMode: true, greenScreen: false });
 
     ctx.drawImage(oc, 0, 0);
+
+    // Pro CapCut/Premiere selection bounding box + corner resize dots (preview only!)
+    if (!exportMode && (capState.showGuides || capState.isDraggingGuide)) {
+      const sc = ov.cardScale ?? g.cardScale ?? 1.0;
+      const hw = Math.min(490, ((template.baseW || 680) * sc) / 2 + 16);
+      const hh = Math.min(260, (template.hasImage ? 360 : 62) * sc + 16);
+      ctx.save();
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(activeX - hw, activeY - hh, hw * 2, hh * 2);
+      ctx.fillStyle = "#FFFFFF";
+      for (const [cx, cy] of [
+        [activeX - hw, activeY - hh],
+        [activeX + hw, activeY - hh],
+        [activeX - hw, activeY + hh],
+        [activeX + hw, activeY + hh]
+      ]) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 }
