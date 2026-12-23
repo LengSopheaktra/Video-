@@ -1,15 +1,15 @@
-import { BG_PRESETS, MOTION_STYLES } from "./styles.js?v=10";
-import { renderMotionFrame, createDemoImages } from "./motionRenderer.js?v=10";
-import { TEXT_THEMES, FONTS, TEXT_ANIMATIONS, TEXT_TEMPLATES } from "./textStyles.js?v=10";
-import { renderTextFrame } from "./textRenderer.js?v=10";
-import { sfx, SFX_PRESETS, buildChoreographedSfx } from "./sfx.js?v=10";
+import { BG_PRESETS, MOTION_STYLES } from "./styles.js?v=11";
+import { renderMotionFrame, createDemoImages } from "./motionRenderer.js?v=11";
+import { TEXT_THEMES, FONTS, TEXT_ANIMATIONS, TEXT_TEMPLATES } from "./textStyles.js?v=11";
+import { renderTextFrame } from "./textRenderer.js?v=11";
+import { sfx, SFX_PRESETS, buildChoreographedSfx } from "./sfx.js?v=11";
 import {
   loadUserSettings,
   saveUserSettings,
   savePhotosToDB,
   loadPhotosFromDB,
   clearPhotosInDB
-} from "./storage.js?v=10";
+} from "./storage.js?v=11";
 import {
   formatTimeShort,
   readSubtitleFileText,
@@ -20,8 +20,9 @@ import {
   buildCaptionProjectJSON,
   parseCaptionProjectJSON,
   renderCaptionCompositeFrame,
-  getActiveCue
-} from "./captionEngine.js?v=10";
+  getActiveCue,
+  SNAP_GUIDES
+} from "./captionEngine.js?v=11";
 
 const STORAGE_GEMINI_KEY = "khmer_studio_gemini_key";
 const DEFAULT_CAPTION_CUES = [
@@ -119,6 +120,9 @@ const state = {
     autoHighlight: true,
     selectedCueIdx: 0,
     styleScope: "all", // "all" | "one"
+    showGuides: true,
+    isDraggingGuide: false,
+    tlZoom: 90, // pixels per second on CapCut timeline
     logoImg: demoBitmaps[0],
     globalStyle: {
       templateId: "clean-caption-box",
@@ -131,7 +135,7 @@ const state = {
       accentOverride: "",
       cardScale: 1.0,
       posX: 540,
-      posY: 1380
+      posY: 1420
     },
     cues: DEFAULT_CAPTION_CUES.map((c) => ({ ...c }))
   }
@@ -208,6 +212,8 @@ function restoreSavedSession() {
     state.caption.fitMode = c.fitMode || "contain-blur";
     state.caption.language = c.language || "km";
     state.caption.autoHighlight = c.autoHighlight ?? true;
+    state.caption.showGuides = c.showGuides ?? true;
+    state.caption.tlZoom = Math.min(260, Math.max(30, Number(c.tlZoom) || 90));
     if (c.globalStyle && typeof c.globalStyle === "object") {
       state.caption.globalStyle = { ...state.caption.globalStyle, ...c.globalStyle };
     }
@@ -283,6 +289,8 @@ function scheduleAutoSave(savePhotos = false) {
         fitMode: state.caption.fitMode,
         language: state.caption.language,
         autoHighlight: state.caption.autoHighlight,
+        showGuides: state.caption.showGuides,
+        tlZoom: state.caption.tlZoom,
         globalStyle: state.caption.globalStyle,
         cues: state.caption.cues
       }
@@ -347,8 +355,9 @@ function draw() {
   if (state.appMode === "video") {
     renderMotionFrame(ctx, state.video, state.time);
   } else if (state.appMode === "caption") {
-    renderCaptionCompositeFrame(ctx, capVideoEl, state.caption, state.time);
+    renderCaptionCompositeFrame(ctx, capVideoEl, state.caption, state.time, { exportMode: false });
     highlightActiveCueInList();
+    updateTimelinePlayhead();
   } else {
     renderTextFrame(ctx, state.text, state.time, { exportMode: false });
   }
@@ -392,8 +401,11 @@ function applyModeUI(mode) {
   document.getElementById("text-bg-select").classList.toggle("hidden", mode !== "text");
   document.getElementById("btn-cap-add").classList.toggle("hidden", mode !== "caption");
   document.getElementById("saved-styles-wrap").classList.toggle("hidden", mode === "caption");
+  document.getElementById("cap-timeline-wrap").classList.toggle("hidden", mode !== "caption");
+  const stageCanvasEl = document.getElementById("stage-canvas");
+  if (stageCanvasEl) stageCanvasEl.style.maxHeight = mode === "caption" ? "calc(100vh - 285px)" : "calc(100vh - 160px)";
   document.getElementById("left-title").textContent =
-    mode === "video" ? "VIDEO MOTION STYLES (10)" : mode === "text" ? "CLEAN TEXT STYLES (12)" : `CAPTIONS (${state.caption.cues.length})`;
+    mode === "video" ? "VIDEO MOTION STYLES (10)" : mode === "text" ? "CLEAN TEXT STYLES (18)" : `CAPTIONS (${state.caption.cues.length})`;
   document.getElementById("dur-input").value = Number(activeDuration().toFixed(1));
 
   if (mode !== "caption" && !capVideoEl.paused) {
@@ -930,11 +942,19 @@ canvas.addEventListener("pointermove", (e) => {
     const item = state.video.images[state.video.selectedIdx];
     if (item) { item.panX += dx; item.panY += dy; }
   } else if (state.appMode === "caption") {
+    state.caption.isDraggingGuide = true;
     const tgt = getCaptionStyleTarget();
     const curX = tgt.posX ?? state.caption.globalStyle.posX;
     const curY = tgt.posY ?? state.caption.globalStyle.posY;
-    tgt.posX = Math.max(80, Math.min(1000, curX + dx));
-    tgt.posY = Math.max(120, Math.min(1800, curY + dy));
+    let nx = Math.max(80, Math.min(1000, curX + dx));
+    let ny = Math.max(120, Math.min(1800, curY + dy));
+    // Magnetic snap to UP / MID / DOWN / Center X!
+    if (Math.abs(nx - 540) <= 18) nx = 540;
+    for (const g of SNAP_GUIDES.y) {
+      if (Math.abs(ny - g.val) <= 18) ny = g.val;
+    }
+    tgt.posX = nx;
+    tgt.posY = ny;
     syncCaptionStyleUI();
   } else {
     state.text.posX = Math.max(60, Math.min(1020, state.text.posX + dx));
@@ -946,6 +966,10 @@ canvas.addEventListener("pointermove", (e) => {
 canvas.addEventListener("pointerup", () => {
   if (dragging) {
     dragging = false;
+    if (state.caption.isDraggingGuide) {
+      state.caption.isDraggingGuide = false;
+      draw();
+    }
     scheduleAutoSave(state.appMode === "video");
   }
 });
@@ -1791,12 +1815,169 @@ function syncCaptionStyleUI() {
   const sc = eff.cardScale ?? 1;
   document.getElementById("cap-scale-slider").value = sc;
   document.getElementById("cap-scale-val").textContent = `${Math.round(sc * 100)}%`;
-  const py = Math.round(eff.posY ?? 1380);
+  const py = Math.round(eff.posY ?? 1420);
   document.getElementById("cap-y-slider").value = py;
   document.getElementById("cap-y-val").textContent = `${py}px`;
+  const px = Math.round(eff.posX ?? 540);
+  document.getElementById("cap-x-slider").value = px;
+  document.getElementById("cap-x-val").textContent = `${px}px`;
+  const gChk = document.getElementById("cap-guides-chk");
+  if (gChk) gChk.checked = Boolean(state.caption.showGuides);
+  const gBtn = document.getElementById("btn-tl-guides");
+  if (gBtn) gBtn.classList.toggle("active", Boolean(state.caption.showGuides));
   document.getElementById("btn-scope-all").classList.toggle("active", state.caption.styleScope === "all");
   document.getElementById("btn-scope-one").classList.toggle("active", state.caption.styleScope === "one");
 }
+
+// ==================== CAPCUT-STYLE INTERACTIVE TIMELINE ====================
+function updateTimelinePlayhead() {
+  const ph = document.getElementById("tl-playhead");
+  if (!ph || state.appMode !== "caption") return;
+  const pxPerSec = state.caption.tlZoom || 90;
+  ph.style.left = `${Math.max(0, state.time * pxPerSec)}px`;
+}
+
+function renderCaptionTimeline() {
+  if (state.appMode !== "caption") return;
+  const inner = document.getElementById("tl-inner");
+  const ruler = document.getElementById("tl-ruler");
+  const track = document.getElementById("tl-track");
+  if (!inner || !ruler || !track) return;
+
+  const pxPerSec = state.caption.tlZoom || 90;
+  const dur = Math.max(activeDuration(), 6);
+  const totalW = Math.max(720, Math.ceil((dur + 1) * pxPerSec));
+  inner.style.width = `${totalW}px`;
+
+  // Time Ruler Ticks
+  ruler.innerHTML = "";
+  const stepSec = pxPerSec < 50 ? 2 : 1;
+  for (let s = 0; s <= Math.ceil(dur); s += stepSec) {
+    const tk = document.createElement("div");
+    tk.className = "tl-tick";
+    tk.style.left = `${s * pxPerSec}px`;
+    tk.textContent = `${s}s`;
+    ruler.appendChild(tk);
+  }
+
+  // Draggable & Trimmable Caption Clip Blocks
+  track.innerHTML = "";
+  state.caption.cues.forEach((cue, idx) => {
+    const clip = document.createElement("div");
+    clip.className = `tl-clip ${state.caption.selectedCueIdx === idx ? "active" : ""} ${cue.override ? "custom" : ""}`;
+    clip.dataset.cueIdx = String(idx);
+    clip.style.left = `${cue.start * pxPerSec}px`;
+    clip.style.width = `${Math.max(22, (cue.end - cue.start) * pxPerSec)}px`;
+    clip.title = `#${idx + 1}: ${cue.text}`;
+
+    const hL = document.createElement("div");
+    hL.className = "tl-h tl-h-l";
+    const hR = document.createElement("div");
+    hR.className = "tl-h tl-h-r";
+    const txt = document.createElement("div");
+    txt.className = "tl-clip-txt";
+    txt.textContent = `${cue.override ? "★ " : ""}${cue.text}`;
+    clip.appendChild(hL);
+    clip.appendChild(txt);
+    clip.appendChild(hR);
+
+    const startDrag = (ev, mode) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+      state.caption.selectedCueIdx = idx;
+      const startX = ev.clientX;
+      const origStart = cue.start;
+      const origEnd = cue.end;
+      const span = origEnd - origStart;
+      document.querySelectorAll("#tl-track .tl-clip").forEach((c, i) => c.classList.toggle("active", i === idx));
+      renderCaptionInspector();
+
+      const onMove = (me) => {
+        const dt = (me.clientX - startX) / pxPerSec;
+        if (mode === "move") {
+          const ns = Math.max(0, Number((origStart + dt).toFixed(2)));
+          cue.start = ns;
+          cue.end = Number((ns + span).toFixed(2));
+        } else if (mode === "left") {
+          cue.start = Math.max(0, Math.min(origEnd - 0.35, Number((origStart + dt).toFixed(2))));
+        } else if (mode === "right") {
+          cue.end = Math.max(origStart + 0.35, Number((origEnd + dt).toFixed(2)));
+        }
+        clip.style.left = `${cue.start * pxPerSec}px`;
+        clip.style.width = `${Math.max(22, (cue.end - cue.start) * pxPerSec)}px`;
+        document.getElementById("cap-cue-start").value = cue.start;
+        document.getElementById("cap-cue-end").value = cue.end;
+        draw();
+      };
+      const onUp = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        state.time = Number((cue.start + Math.min(0.45, (cue.end - cue.start) * 0.4)).toFixed(2));
+        if (state.caption.videoUrl) try { capVideoEl.currentTime = state.time; } catch {}
+        renderLeftList();
+        renderCaptionTimeline();
+        scheduleAutoSave();
+        draw();
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+    };
+
+    hL.addEventListener("pointerdown", (e) => startDrag(e, "left"));
+    hR.addEventListener("pointerdown", (e) => startDrag(e, "right"));
+    clip.addEventListener("pointerdown", (e) => startDrag(e, "move"));
+    track.appendChild(clip);
+  });
+
+  updateTimelinePlayhead();
+}
+
+function scrubTimelineAtEvent(e) {
+  const ruler = document.getElementById("tl-ruler");
+  if (!ruler) return;
+  const rect = ruler.getBoundingClientRect();
+  const pxPerSec = state.caption.tlZoom || 90;
+  const sec = Math.max(0, Math.min(activeDuration(), (e.clientX - rect.left) / pxPerSec));
+  state.playing = false;
+  document.getElementById("btn-play").textContent = "▶ Play";
+  state.time = Number(sec.toFixed(2));
+  if (state.caption.videoUrl) try { capVideoEl.pause(); capVideoEl.currentTime = state.time; } catch {}
+  draw();
+}
+document.getElementById("tl-ruler").addEventListener("pointerdown", (e) => {
+  scrubTimelineAtEvent(e);
+  const onMove = (me) => scrubTimelineAtEvent(me);
+  const onUp = () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+  };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+});
+
+document.getElementById("btn-tl-add").onclick = () => document.getElementById("btn-cap-add").click();
+document.getElementById("btn-tl-del").onclick = () => document.getElementById("btn-cap-del").click();
+document.getElementById("btn-tl-split").onclick = () => document.getElementById("btn-cap-split").click();
+document.getElementById("btn-tl-guides").onclick = () => {
+  state.caption.showGuides = !state.caption.showGuides;
+  syncCaptionStyleUI();
+  scheduleAutoSave();
+  draw();
+};
+document.getElementById("cap-guides-chk").onchange = (e) => {
+  state.caption.showGuides = e.target.checked;
+  syncCaptionStyleUI();
+  scheduleAutoSave();
+  draw();
+};
+document.getElementById("btn-tl-zin").onclick = () => {
+  state.caption.tlZoom = Math.min(260, state.caption.tlZoom + 25);
+  renderCaptionTimeline(); scheduleAutoSave();
+};
+document.getElementById("btn-tl-zout").onclick = () => {
+  state.caption.tlZoom = Math.max(30, state.caption.tlZoom - 25);
+  renderCaptionTimeline(); scheduleAutoSave();
+};
 
 function renderCaptionInspector() {
   const keyInp = document.getElementById("cap-gemini-key");
@@ -1818,6 +1999,7 @@ function renderCaptionInspector() {
   document.getElementById("cap-cue-end").value = cue ? cue.end : 2;
   document.getElementById("cap-cue-text").value = cue ? cue.text : "";
   syncCaptionStyleUI();
+  renderCaptionTimeline();
 }
 
 function loadCaptionVideoFile(file) {
@@ -2206,6 +2388,19 @@ document.querySelectorAll("[data-cy]").forEach((btn) => {
     scheduleAutoSave(); draw();
   };
 });
+document.getElementById("cap-x-slider").oninput = (e) => {
+  getCaptionStyleTarget().posX = Number(e.target.value);
+  document.getElementById("cap-x-val").textContent = `${Number(e.target.value)}px`;
+  scheduleAutoSave(); draw();
+};
+document.querySelectorAll("[data-cx]").forEach((btn) => {
+  btn.onclick = () => {
+    const x = Number(btn.dataset.cx);
+    getCaptionStyleTarget().posX = x;
+    syncCaptionStyleUI();
+    scheduleAutoSave(); draw();
+  };
+});
 
 // Save / Open Editable Project JSON (No API Key inside!)
 document.getElementById("btn-cap-save-proj").onclick = () => {
@@ -2285,7 +2480,7 @@ document.getElementById("btn-cap-export-video").onclick = async () => {
   await new Promise((resolve) => {
     function step() {
       state.time = capVideoEl.currentTime;
-      renderCaptionCompositeFrame(ctx, capVideoEl, state.caption, state.time);
+      renderCaptionCompositeFrame(ctx, capVideoEl, state.caption, state.time, { exportMode: true });
       const pct = Math.min(100, Math.round((state.time / Math.max(0.1, dur)) * 100));
       btn.textContent = `⏺ កំពុង Export Video... ${pct}%`;
       if (!capVideoEl.ended && state.time < dur - 0.03) requestAnimationFrame(step);

@@ -274,5 +274,84 @@ export const TEXT_TEMPLATES = [
     fields: [
       { key: "caption", label: "អក្សរក្រោមរូប", type: "text", default: "រូបភាពមុន និងក្រោយប្រើប្រាស់ [៧ ថ្ងៃ]" }
     ]
+  },
+  {
+    id: "viral-stroke",
+    num: "13",
+    name: "Viral Bold Stroke (CapCut)",
+    descKm: "អក្សរធំស៊ុមខ្មៅច្បាស់ គ្មានប្រអប់ បែប TikTok",
+    duration: 3.0,
+    baseW: 780,
+    defaultY: 1320,
+    hasImage: false,
+    fields: [
+      { key: "text", label: "អត្ថបទ (ដាក់ [ពាក្យ] ដើម្បី Highlight)", type: "text", default: "គន្លឹះសំខាន់ [ត្រូវដឹង!]" }
+    ]
+  },
+  {
+    id: "highlight-strip",
+    num: "14",
+    name: "Color Strip Banner (TikTok)",
+    descKm: "បន្ទះពណ៌ពេញក្រោយអក្សរ ស្អាតច្បាស់",
+    duration: 3.0,
+    baseW: 740,
+    defaultY: 1340,
+    hasImage: false,
+    fields: [
+      { key: "text", label: "អត្ថបទ", type: "text", default: "រៀនបែបនេះ [ងាយស្រួលបំផុត]" }
+    ]
+  },
+  {
+    id: "glass-banner",
+    num: "15",
+    name: "Soft Glass Top-Line Bar",
+    descKm: "របារកញ្ចក់ទូលាយ + ខ្សែពណ៌លើស្អាត",
+    duration: 3.2,
+    baseW: 820,
+    defaultY: 1380,
+    hasImage: false,
+    fields: [
+      { key: "text", label: "អត្ថបទ", type: "text", default: "អាចកែទីតាំង & ពណ៌ [តាមចិត្ត]" }
+    ]
+  },
+  {
+    id: "grad-pill",
+    num: "16",
+    name: "Modern Gradient Pill",
+    descKm: "ប្រអប់មូល Gradient ភ្លឺស្អាត",
+    duration: 3.0,
+    baseW: 700,
+    defaultY: 1360,
+    hasImage: false,
+    fields: [
+      { key: "text", label: "អត្ថបទ", type: "text", default: "ចាប់ផ្តើមធ្វើ [ឥឡូវនេះ!]" }
+    ]
+  },
+  {
+    id: "neon-glow",
+    num: "17",
+    name: "Clean Neon Glow",
+    descKm: "អក្សរភ្លឺ Neon ស្រទន់ សាកសមវីដេអូងងឹត",
+    duration: 3.0,
+    baseW: 780,
+    defaultY: 1280,
+    hasImage: false,
+    fields: [
+      { key: "text", label: "អត្ថបទ", type: "text", default: "បច្ចេកទេស [ជំនាន់ថ្មី]" }
+    ]
+  },
+  {
+    id: "split-tag",
+    num: "18",
+    name: "Badge Top + Clean Subtitle",
+    descKm: "ស្លាកតូចខាងលើ + អក្សរ Subtitle កណ្តាល",
+    duration: 3.2,
+    baseW: 740,
+    defaultY: 1360,
+    hasImage: false,
+    fields: [
+      { key: "tag", label: "ស្លាកតូចលើ", type: "text", default: "ចំណុចទី 01" },
+      { key: "text", label: "អត្ថបទ", type: "text", default: "ដាក់ Caption ងាយដូច [CapCut]" }
+    ]
   }
 ];

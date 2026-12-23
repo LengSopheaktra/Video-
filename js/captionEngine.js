@@ -1,7 +1,7 @@
 // Free Caption Studio Engine: SRT Import/Export + Client-side Audio Extract + Gemini Free API (BYOK) + Project JSON + 9:16 Composite Renderer
 
-import { TEXT_TEMPLATES, TEXT_THEMES } from "./textStyles.js?v=10";
-import { renderTextFrame } from "./textRenderer.js?v=10";
+import { TEXT_TEMPLATES, TEXT_THEMES } from "./textStyles.js?v=11";
+import { renderTextFrame } from "./textRenderer.js?v=11";
 
 export function formatTimeShort(sec) {
   const s = Math.max(0, Number(sec) || 0);
@@ -174,6 +174,10 @@ export function mapTextToTemplateValues(tpl, cueText, cueIndex = 0) {
   if (id === "clean-list") return { header: "", s1: txt, s2: "", s3: "" };
   if (id === "clean-split-stat") return { num: String(cueIndex + 1).padStart(2, "0"), line1: txt, line2: "" };
   if (id === "clean-photo-card") return { caption: txt };
+  if (id === "viral-stroke" || id === "highlight-strip" || id === "glass-banner" || id === "grad-pill" || id === "neon-glow") {
+    return { text: txt };
+  }
+  if (id === "split-tag") return { tag: `#${String(cueIndex + 1).padStart(2, "0")}`, text: txt };
   return { text: txt };
 }
 
@@ -377,7 +381,73 @@ export function getActiveCue(cues, t) {
   return null;
 }
 
-export function renderCaptionCompositeFrame(ctx, videoEl, capState, t) {
+export const SNAP_GUIDES = {
+  x: [540],
+  y: [
+    { val: 320, label: "UP (លើ)" },
+    { val: 960, label: "MID (កណ្តាល)" },
+    { val: 1420, label: "DOWN (ក្រោម)" }
+  ]
+};
+
+function drawAlignmentGuides(ctx, posX, posY, isDragging = false) {
+  const W = 1080, H = 1920;
+  ctx.save();
+
+  // Subtle 9:16 Reels / TikTok safe-zone rectangle
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([10, 10]);
+  ctx.strokeRect(90, 180, W - 180, 1440);
+  ctx.setLineDash([]);
+
+  // Vertical Center Guide (X = 540)
+  const hitX = Math.abs(posX - 540) <= 14;
+  ctx.strokeStyle = hitX ? "#38bdf8" : (isDragging ? "rgba(56,189,248,0.45)" : "rgba(255,255,255,0.22)");
+  ctx.lineWidth = hitX ? 3.5 : 2;
+  ctx.setLineDash(hitX ? [] : [12, 10]);
+  ctx.beginPath();
+  ctx.moveTo(540, 0);
+  ctx.lineTo(540, H);
+  ctx.stroke();
+
+  // Horizontal Guides: UP (320), MID (960), DOWN (1420)
+  for (const g of SNAP_GUIDES.y) {
+    const hitY = Math.abs(posY - g.val) <= 14;
+    ctx.strokeStyle = hitY ? "#38bdf8" : (isDragging ? "rgba(56,189,248,0.42)" : "rgba(255,255,255,0.22)");
+    ctx.lineWidth = hitY ? 3.5 : 2;
+    ctx.setLineDash(hitY ? [] : [12, 10]);
+    ctx.beginPath();
+    ctx.moveTo(0, g.val);
+    ctx.lineTo(W, g.val);
+    ctx.stroke();
+
+    // Small readable pill badge on left edge
+    ctx.setLineDash([]);
+    ctx.fillStyle = hitY ? "#38bdf8" : "rgba(15, 23, 42, 0.72)";
+    ctx.fillRect(18, g.val - 20, 152, 32);
+    ctx.fillStyle = hitY ? "#041a2b" : "rgba(226, 232, 240, 0.88)";
+    ctx.font = '700 18px "Inter", "Kantumruy Pro", sans-serif';
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(g.label, 28, g.val - 3);
+  }
+
+  // Center X pill tag at top
+  ctx.setLineDash([]);
+  ctx.fillStyle = hitX ? "#38bdf8" : "rgba(15, 23, 42, 0.72)";
+  ctx.fillRect(540 - 62, 18, 124, 30);
+  ctx.fillStyle = hitX ? "#041a2b" : "rgba(226, 232, 240, 0.88)";
+  ctx.font = '700 16px "Inter", sans-serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("CENTER X", 540, 33);
+
+  ctx.restore();
+}
+
+export function renderCaptionCompositeFrame(ctx, videoEl, capState, t, opts = {}) {
+  const { exportMode = false } = opts;
   const W = 1080, H = 1920;
   ctx.clearRect(0, 0, W, H);
 
@@ -415,8 +485,8 @@ export function renderCaptionCompositeFrame(ctx, videoEl, capState, t) {
       const dh = dw / vr;
       ctx.drawImage(videoEl, 0, (H - dh) / 2, dw, dh);
     }
-  } else {
-    // Clean empty-state guide on canvas
+  } else if (!capState.cues || !capState.cues.length) {
+    // Clean empty-state guide on canvas (only shown when no cues exist yet)
     ctx.save();
     ctx.strokeStyle = "rgba(255,255,255,0.14)";
     ctx.setLineDash([14, 14]);
@@ -436,41 +506,53 @@ export function renderCaptionCompositeFrame(ctx, videoEl, capState, t) {
 
   // Active Caption Cue rendered via our exact Clean Text Renderer!
   const hit = getActiveCue(capState.cues, t);
-  if (!hit) return;
-
-  const { cue, index } = hit;
   const g = capState.globalStyle;
-  const ov = cue.override || {};
-  const tplId = ov.templateId || g.templateId || "clean-caption-box";
-  const themeId = ov.themeId || g.themeId || "matte-dark";
-  const template = TEXT_TEMPLATES.find((x) => x.id === tplId) || TEXT_TEMPLATES[5] || TEXT_TEMPLATES[0];
-  const theme = TEXT_THEMES.find((x) => x.id === themeId) || TEXT_THEMES[1] || TEXT_THEMES[0];
-  const cueDur = Math.max(0.4, cue.end - cue.start);
-  const localT = Math.max(0, t - cue.start);
+  let activeX = g.posX ?? 540;
+  let activeY = g.posY ?? 1420;
+  if (hit) {
+    activeX = hit.cue.override?.posX ?? g.posX ?? 540;
+    activeY = hit.cue.override?.posY ?? g.posY ?? 1420;
+  }
 
-  const oc = getOverlayCanvas();
-  const octx = oc.getContext("2d");
-  renderTextFrame(octx, {
-    template,
-    theme,
-    values: mapTextToTemplateValues(template, cue.text, index),
-    duration: cueDur,
-    fontFamily: ov.fontFamily || g.fontFamily || "Kantumruy Pro",
-    accentOverride: ov.accentOverride !== undefined ? ov.accentOverride : (g.accentOverride || ""),
-    textColorOverride: ov.textColorOverride !== undefined ? ov.textColorOverride : (g.textColorOverride || ""),
-    animId: ov.animId || g.animId || "spring-pop",
-    animSpeed: ov.animSpeed ?? g.animSpeed ?? 1.1,
-    exitAnim: g.exitAnim ?? true,
-    cardScale: ov.cardScale ?? g.cardScale ?? 1.0,
-    posX: ov.posX ?? g.posX ?? 540,
-    posY: ov.posY ?? g.posY ?? 1380,
-    img: capState.logoImg || null,
-    imgScale: 1,
-    imgPanX: 0,
-    imgPanY: 0,
-    imgFilter: { mode: "color", blur: 0 },
-    previewBg: "checker"
-  }, localT, { exportMode: true, greenScreen: false });
+  // Draw preview-only alignment guides BEHIND the caption text (NEVER rendered during video export!)
+  if (!exportMode && (capState.showGuides || capState.isDraggingGuide)) {
+    drawAlignmentGuides(ctx, activeX, activeY, Boolean(capState.isDraggingGuide));
+  }
 
-  ctx.drawImage(oc, 0, 0);
+  if (hit) {
+    const { cue, index } = hit;
+    const ov = cue.override || {};
+    const tplId = ov.templateId || g.templateId || "clean-caption-box";
+    const themeId = ov.themeId || g.themeId || "matte-dark";
+    const template = TEXT_TEMPLATES.find((x) => x.id === tplId) || TEXT_TEMPLATES[5] || TEXT_TEMPLATES[0];
+    const theme = TEXT_THEMES.find((x) => x.id === themeId) || TEXT_THEMES[1] || TEXT_THEMES[0];
+    const cueDur = Math.max(0.4, cue.end - cue.start);
+    const localT = Math.max(0, t - cue.start);
+
+    const oc = getOverlayCanvas();
+    const octx = oc.getContext("2d");
+    renderTextFrame(octx, {
+      template,
+      theme,
+      values: mapTextToTemplateValues(template, cue.text, index),
+      duration: cueDur,
+      fontFamily: ov.fontFamily || g.fontFamily || "Kantumruy Pro",
+      accentOverride: ov.accentOverride !== undefined ? ov.accentOverride : (g.accentOverride || ""),
+      textColorOverride: ov.textColorOverride !== undefined ? ov.textColorOverride : (g.textColorOverride || ""),
+      animId: ov.animId || g.animId || "spring-pop",
+      animSpeed: ov.animSpeed ?? g.animSpeed ?? 1.1,
+      exitAnim: g.exitAnim ?? true,
+      cardScale: ov.cardScale ?? g.cardScale ?? 1.0,
+      posX: activeX,
+      posY: activeY,
+      img: capState.logoImg || null,
+      imgScale: 1,
+      imgPanX: 0,
+      imgPanY: 0,
+      imgFilter: { mode: "color", blur: 0 },
+      previewBg: "checker"
+    }, localT, { exportMode: true, greenScreen: false });
+
+    ctx.drawImage(oc, 0, 0);
+  }
 }

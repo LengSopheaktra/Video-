@@ -443,6 +443,128 @@
         background: radial-gradient(circle at 50% 45%, #161b28 0%, #090b10 100%);
         min-height: 0;
       }
+      /* CapCut-Style Interactive Caption Timeline */
+      .cap-timeline-wrap {
+        width: 100%;
+        max-width: 780px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 13px;
+        padding: 8px 10px 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      .tl-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .tl-actions { display: flex; align-items: center; gap: 5px; }
+      .tl-btn {
+        background: var(--surface);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        padding: 4px 8px;
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .tl-btn:hover { background: var(--surface-hover); border-color: rgba(56,189,248,0.45); }
+      .tl-btn.active { background: rgba(56,189,248,0.18); color: #38bdf8; border-color: #38bdf8; }
+      .tl-scroll {
+        position: relative;
+        overflow-x: auto;
+        overflow-y: hidden;
+        background: #090b10;
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        padding-bottom: 6px;
+        user-select: none;
+      }
+      .tl-canvas-inner { position: relative; min-width: 100%; height: 74px; }
+      .tl-ruler {
+        position: relative;
+        height: 22px;
+        border-bottom: 1px solid rgba(255,255,255,0.08);
+        cursor: ew-resize;
+      }
+      .tl-tick {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border-left: 1px solid rgba(255,255,255,0.12);
+        font-family: "JetBrains Mono", monospace;
+        font-size: 9.5px;
+        color: var(--muted);
+        padding-left: 3px;
+        padding-top: 2px;
+        pointer-events: none;
+      }
+      .tl-track { position: relative; height: 46px; margin-top: 4px; }
+      .tl-clip {
+        position: absolute;
+        top: 4px;
+        height: 36px;
+        background: rgba(56, 189, 248, 0.2);
+        border: 1.5px solid rgba(56, 189, 248, 0.65);
+        border-radius: 7px;
+        display: flex;
+        align-items: center;
+        padding: 0 9px;
+        cursor: grab;
+        overflow: hidden;
+        min-width: 22px;
+      }
+      .tl-clip:active { cursor: grabbing; }
+      .tl-clip.active {
+        background: rgba(56, 189, 248, 0.34);
+        border-color: #7dd3fc;
+        box-shadow: 0 0 0 1px #38bdf8, 0 4px 12px rgba(56,189,248,0.22);
+      }
+      .tl-clip.custom { border-color: #f5b800; }
+      .tl-clip-txt {
+        font-size: 11px;
+        font-weight: 600;
+        color: #f8fafc;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        pointer-events: none;
+        font-family: "Kantumruy Pro", "Inter", sans-serif;
+      }
+      .tl-h {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 8px;
+        cursor: ew-resize;
+        z-index: 3;
+      }
+      .tl-h:hover { background: rgba(255,255,255,0.25); }
+      .tl-h-l { left: 0; border-radius: 6px 0 0 6px; }
+      .tl-h-r { right: 0; border-radius: 0 6px 6px 0; }
+      .tl-playhead {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        background: #f5b800;
+        pointer-events: none;
+        z-index: 6;
+      }
+      .tl-playhead::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: -5px;
+        border-left: 6px solid transparent;
+        border-right: 6px solid transparent;
+        border-top: 8px solid #f5b800;
+      }
       .canvas-wrap {
         flex: 1;
         min-height: 0;
@@ -669,7 +791,7 @@
       <!-- Segmented Mode Switcher: Video Styles + Text Styles + AI Caption Studio -->
       <div class="mode-tabs">
         <button id="tab-video" class="tab-btn video-tab active">🎬 Video (10)</button>
-        <button id="tab-text" class="tab-btn text-tab">✨ Text (12)</button>
+        <button id="tab-text" class="tab-btn text-tab">✨ Text (18)</button>
         <button id="tab-caption" class="tab-btn caption-tab">🎙 Caption Studio</button>
       </div>
 
@@ -735,6 +857,30 @@
             <option value="dark">Dark BG</option>
             <option value="green">Green</option>
           </select>
+        </div>
+
+        <!-- CapCut-Style Interactive Timeline (Shown in Caption Studio Mode) -->
+        <div id="cap-timeline-wrap" class="cap-timeline-wrap hidden">
+          <div class="tl-bar">
+            <div class="tl-actions">
+              <button id="btn-tl-add" class="tl-btn" style="color:#38bdf8;">+ បន្ថែម</button>
+              <button id="btn-tl-split" class="tl-btn">✂ Split</button>
+              <button id="btn-tl-del" class="tl-btn" style="color:#f87171;">🗑 លុប</button>
+              <button id="btn-tl-guides" class="tl-btn active" title="Show UP / MID / DOWN / Center X Guides">📐 Guides</button>
+            </div>
+            <div class="tl-actions">
+              <span style="font-size:10.5px;color:var(--muted);">Zoom:</span>
+              <button id="btn-tl-zout" class="tl-btn">−</button>
+              <button id="btn-tl-zin" class="tl-btn">+</button>
+            </div>
+          </div>
+          <div id="tl-scroll" class="tl-scroll">
+            <div id="tl-inner" class="tl-canvas-inner">
+              <div id="tl-ruler" class="tl-ruler" title="Click ឬ Drag ដើម្បីរំកិល Playhead"></div>
+              <div id="tl-track" class="tl-track"></div>
+              <div id="tl-playhead" class="tl-playhead" style="left:0px;"></div>
+            </div>
+          </div>
         </div>
       </main>
 
@@ -1105,7 +1251,7 @@
               <button id="btn-scope-one" class="scope-btn">តែមួយនេះ</button>
             </div>
             <div class="field-item">
-              <label>ម៉ូដអក្សរ (12 Clean Styles)</label>
+              <label>ម៉ូដអក្សរ (18 Clean Styles)</label>
               <select id="cap-tpl-select"></select>
             </div>
             <div class="field-item">
@@ -1127,15 +1273,30 @@
             </div>
             <div class="slider-row">
               <div class="slider-head">
-                <span>ទីតាំង Y: <b id="cap-y-val" style="color:var(--text);">1380px</b></span>
+                <span>ទីតាំង Y: <b id="cap-y-val" style="color:var(--text);">1420px</b></span>
                 <div class="quick-chips">
-                  <button class="chip" data-cy="340">លើ</button>
+                  <button class="chip" data-cy="320">លើ</button>
                   <button class="chip" data-cy="960">កណ្តាល</button>
-                  <button class="chip" data-cy="1380">ក្រោម</button>
+                  <button class="chip" data-cy="1420">ក្រោម</button>
                 </div>
               </div>
-              <input id="cap-y-slider" type="range" min="160" max="1760" step="10" value="1380" />
+              <input id="cap-y-slider" type="range" min="140" max="1780" step="10" value="1420" />
             </div>
+            <div class="slider-row">
+              <div class="slider-head">
+                <span>ទីតាំង X: <b id="cap-x-val" style="color:var(--text);">540px</b></span>
+                <div class="quick-chips">
+                  <button class="chip" data-cx="280">ឆ្វេង</button>
+                  <button class="chip" data-cx="540">ចំកណ្តាល</button>
+                  <button class="chip" data-cx="800">ស្តាំ</button>
+                </div>
+              </div>
+              <input id="cap-x-slider" type="range" min="120" max="960" step="10" value="540" />
+            </div>
+            <label style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:#38bdf8;cursor:pointer;padding-top:2px;">
+              <span>📐 បង្ហាញបន្ទាត់ Guide (Up / Mid / Down)</span>
+              <input id="cap-guides-chk" type="checkbox" checked />
+            </label>
           </div>
         </div>
 
@@ -1147,6 +1308,6 @@
     </div>
 
     <div id="toast"></div>
-    <script type="module" src="js/app.js?v=10"></script>
+    <script type="module" src="js/app.js?v=11"></script>
   </body>
 </html>

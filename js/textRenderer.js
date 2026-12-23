@@ -789,8 +789,114 @@ export function renderTextFrame(ctx, state, t, options = {}) {
     });
   }
 
+  else if (id === "viral-stroke") {
+    const txtCol = textColorOverride || "#FFFFFF";
+    const textW = Math.min(860, measureRichWidth(ctx, values.text, fontFamily, 50, "900", false));
+    boxW = Math.max(300, textW + 40); boxH = 92; boxR = 0;
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.65)";
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 6;
+    drawRichLine(ctx, values.text, 0, 0, {
+      fontFamily, fontSize: 50, fontWeight: "900",
+      color: txtCol, hlBg: accent, hlColor: accent,
+      hlMode: "text", strokeOutline: true, maxWidth: 860, ...textAnimOpts
+    });
+    ctx.restore();
+  }
+
+  else if (id === "highlight-strip") {
+    const textW = Math.min(800, measureRichWidth(ctx, values.text, fontFamily, 38, "800", true));
+    boxW = Math.max(260, textW + 68); boxH = 82; boxR = 16;
+    const stripFill = accent;
+    const mainCol = textColorOverride || theme.pillText || "#FFFFFF";
+    drawRoundBox(ctx, -boxW / 2, -boxH / 2, boxW, boxH, boxR, {
+      fill: stripFill, shadow: { blur: 26, y: 10, color: "rgba(0,0,0,0.28)" }
+    });
+    drawRichLine(ctx, values.text, 0, 0, {
+      fontFamily, fontSize: 38, fontWeight: "800",
+      color: mainCol, hlBg: "rgba(0,0,0,0.26)", hlColor: "#FFFFFF",
+      hlMode: "pill", maxWidth: 800, ...textAnimOpts
+    });
+  }
+
+  else if (id === "glass-banner") {
+    boxW = 860; boxH = 104; boxR = 20;
+    const bx = -boxW / 2, by = -boxH / 2;
+    drawRoundBox(ctx, bx, by, boxW, boxH, boxR, {
+      fill: theme.isLight ? "rgba(255,255,255,0.88)" : "rgba(12,16,26,0.82)",
+      stroke: theme.isLight ? "rgba(15,23,42,0.10)" : "rgba(255,255,255,0.14)",
+      lineWidth: 1.5, shadow: cleanShadow
+    });
+    drawRoundBox(ctx, bx + 48, by, boxW - 96, 5, 3, { fill: accent });
+    drawRichLine(ctx, values.text, 0, 2, {
+      fontFamily, fontSize: 36, fontWeight: "800",
+      color: effTheme.textPrimary, hlBg: accent, hlSoftBg: softBg,
+      hlColor: theme.pillText, hlMode: "soft-pill", maxWidth: boxW - 76, ...textAnimOpts
+    });
+  }
+
+  else if (id === "grad-pill") {
+    const textW = Math.min(780, measureRichWidth(ctx, values.text, fontFamily, 36, "800", true));
+    boxW = Math.max(300, textW + 84); boxH = 88; boxR = 44;
+    const bx = -boxW / 2, by = -boxH / 2;
+    const grd = ctx.createLinearGradient(bx, by, bx + boxW, by + boxH);
+    grd.addColorStop(0, accent);
+    grd.addColorStop(1, theme.isLight ? "#0F172A" : "#6366F1");
+    drawRoundBox(ctx, bx, by, boxW, boxH, boxR, {
+      fill: grd, stroke: "rgba(255,255,255,0.28)", lineWidth: 2,
+      shadow: { blur: 28, y: 12, color: "rgba(0,0,0,0.34)" }
+    });
+    const mainCol = textColorOverride || "#FFFFFF";
+    drawRichLine(ctx, values.text, 0, 0, {
+      fontFamily, fontSize: 36, fontWeight: "800",
+      color: mainCol, hlBg: "rgba(255,255,255,0.22)", hlColor: "#FEF08A",
+      hlMode: "pill", maxWidth: 780, ...textAnimOpts
+    });
+  }
+
+  else if (id === "neon-glow") {
+    const txtCol = textColorOverride || "#FFFFFF";
+    const textW = Math.min(860, measureRichWidth(ctx, values.text, fontFamily, 46, "900", false));
+    boxW = Math.max(300, textW + 48); boxH = 92; boxR = 0;
+    ctx.save();
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = 28;
+    ctx.shadowOffsetY = 0;
+    drawRichLine(ctx, values.text, 0, 0, {
+      fontFamily, fontSize: 46, fontWeight: "900",
+      color: txtCol, hlBg: accent, hlColor: accent,
+      hlMode: "text", maxWidth: 860, ...textAnimOpts
+    });
+    ctx.restore();
+  }
+
+  else if (id === "split-tag") {
+    const textW = Math.min(780, measureRichWidth(ctx, values.text, fontFamily, 34, "700", true));
+    boxW = Math.max(320, textW + 76); boxH = 122; boxR = 24;
+    const bx = -boxW / 2, by = -boxH / 2;
+    drawRoundBox(ctx, bx, by + 22, boxW, 92, boxR, {
+      fill: theme.cardBg, stroke: borderSubtle, lineWidth: 1.5, shadow: cleanShadow
+    });
+    const tagTxt = values.tag || "TIP";
+    ctx.save();
+    ctx.font = `800 20px "Montserrat", "${fontFamily}", sans-serif`;
+    const tw = Math.max(90, ctx.measureText(tagTxt).width + 34);
+    ctx.restore();
+    drawRoundBox(ctx, -tw / 2, by + 2, tw, 36, 18, { fill: accent, shadow: { blur: 12, y: 4, color: "rgba(0,0,0,0.25)" } });
+    ctx.fillStyle = theme.pillText || "#FFFFFF";
+    ctx.font = `800 20px "Montserrat", "${fontFamily}", sans-serif`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(tagTxt, 0, by + 21);
+    drawRichLine(ctx, values.text, 0, by + 70, {
+      fontFamily, fontSize: 34, fontWeight: "700",
+      color: effTheme.textPrimary, hlBg: accent, hlSoftBg: softBg,
+      hlColor: theme.pillText, hlMode: "soft-pill", maxWidth: 780, ...textAnimOpts
+    });
+  }
+
   // Shimmer sheen pass (for 3D Flip & Float Shimmer)
-  if (shimmerP > 0 && shimmerP < 1 && id !== "clean-marker") {
+  if (shimmerP > 0 && shimmerP < 1 && id !== "clean-marker" && id !== "viral-stroke" && id !== "neon-glow") {
     drawShimmerOverlay(ctx, -boxW / 2, -boxH / 2, boxW, boxH, boxR, shimmerP);
   }
 
