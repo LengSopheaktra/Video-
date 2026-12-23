@@ -105,6 +105,86 @@
       }
       .tab-btn.active.video-tab { color: var(--accent); }
       .tab-btn.active.text-tab { color: var(--gold); }
+      .tab-btn.active.caption-tab { color: #38bdf8; }
+
+      .cue-card {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 9px 10px;
+        border-radius: 10px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        cursor: pointer;
+        text-align: left;
+      }
+      .cue-card:hover { background: var(--surface-hover); }
+      .cue-card.active {
+        background: rgba(56, 189, 248, 0.14);
+        border-color: rgba(56, 189, 248, 0.65);
+      }
+      .cue-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 10.5px;
+        font-weight: 800;
+        color: #38bdf8;
+      }
+      .cue-txt {
+        font-size: 12.5px;
+        color: var(--text);
+        line-height: 1.4;
+        font-family: "Koh Santepheap", "Kantumruy Pro", sans-serif;
+        word-break: break-word;
+      }
+      .cap-btn-cyan {
+        background: #0ea5e9;
+        color: #031525;
+        font-weight: 800;
+        padding: 10px 12px;
+        border-radius: 10px;
+        font-size: 12.5px;
+        width: 100%;
+      }
+      .cap-btn-cyan:hover { filter: brightness(1.08); }
+      .scope-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 5px;
+        background: #0b0d13;
+        padding: 3px;
+        border-radius: 9px;
+        border: 1px solid var(--border);
+      }
+      .scope-btn {
+        background: transparent;
+        color: var(--muted);
+        border-radius: 7px;
+        padding: 6px;
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .scope-btn.active { background: #38bdf8; color: #051b2c; }
+      .num-inp {
+        width: 100%;
+        background: var(--panel);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 6px 8px;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      input[type="password"] {
+        width: 100%;
+        background: var(--panel);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        padding: 8px 10px;
+        font-size: 12px;
+      }
 
       .header-right { display: flex; align-items: center; gap: 8px; }
 
@@ -476,10 +556,11 @@
         <span id="autosave-badge" class="autosave-pill">✓ Auto-Saved</span>
       </div>
 
-      <!-- Segmented Mode Switcher: Video Styles + Text Styles in ONE website -->
+      <!-- Segmented Mode Switcher: Video Styles + Text Styles + AI Caption Studio -->
       <div class="mode-tabs">
-        <button id="tab-video" class="tab-btn video-tab active">🎬 Video Styles (10)</button>
-        <button id="tab-text" class="tab-btn text-tab">✨ Clean Text Styles (12)</button>
+        <button id="tab-video" class="tab-btn video-tab active">🎬 Video (10)</button>
+        <button id="tab-text" class="tab-btn text-tab">✨ Text (12)</button>
+        <button id="tab-caption" class="tab-btn caption-tab">🎙 Caption Studio</button>
       </div>
 
       <div class="header-right">
@@ -508,10 +589,13 @@
     <div class="layout">
       <!-- Left Sidebar -->
       <aside>
-        <div id="left-title" class="sec-label">VIDEO MOTION STYLES (10)</div>
+        <div class="sec-label">
+          <span id="left-title">VIDEO MOTION STYLES (10)</span>
+          <button id="btn-cap-add" class="chip hidden" style="color:#38bdf8;">+ បន្ថែម</button>
+        </div>
         <div id="style-list" class="style-list" style="display:flex;flex-direction:column;gap:5px;"></div>
 
-        <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+        <div id="saved-styles-wrap" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
           <div class="sec-label">★ MY SAVED STYLES</div>
           <div id="saved-list" style="margin-top:6px;"></div>
         </div>
@@ -787,9 +871,127 @@
           </div>
         </div>
       </aside>
+
+      <!-- Right Inspector: CAPTION STUDIO (Free Gemini BYOK + SRT Import/Export + Editable Styles) -->
+      <aside id="panel-caption" class="right-panel hidden">
+        <!-- 1. Video + Free AI Auto-Caption / SRT -->
+        <div class="card-group">
+          <div class="sec-label">
+            <span>១. វីដេអូ &amp; AUTO-CAPTION (FREE)</span>
+            <span id="cap-video-badge" style="color:#38bdf8;font-size:10.5px;">គ្មានវីដេអូ</span>
+          </div>
+          <div id="cap-drop-video" class="drop-box" style="border-color:rgba(56,189,248,0.55);color:#38bdf8;">
+            + ដាក់ Video (.MP4 / .MOV / .WebM)
+            <input id="cap-video-input" type="file" accept="video/*" hidden />
+          </div>
+          <div class="mode-grid" id="cap-fit-grid" style="grid-template-columns:repeat(3,1fr);">
+            <button class="mode-btn active" data-fit="contain-blur">Fit + Blur</button>
+            <button class="mode-btn" data-fit="cover">ពេញ 9:16</button>
+            <button class="mode-btn" data-fit="contain-dark">Fit ខ្មៅ</button>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:7px;padding-top:4px;border-top:1px solid var(--border);">
+            <div class="sec-label">
+              <span>✨ Gemini Free Key (Local)</span>
+              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:#38bdf8;font-size:10.5px;text-decoration:none;white-space:nowrap;">យក Key Free ↗</a>
+            </div>
+            <input id="cap-gemini-key" type="password" placeholder="AIza... (Google AI Studio Free Key)" />
+            <div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;">
+              <select id="cap-lang">
+                <option value="km">ខ្មែរ + English (ល្អបំផុត)</option>
+                <option value="auto">Auto Detect</option>
+                <option value="en">English Only</option>
+              </select>
+              <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);cursor:pointer;white-space:nowrap;">
+                <input id="cap-auto-hl" type="checkbox" checked /> [Highlight]
+              </label>
+            </div>
+            <button id="btn-cap-ai" class="cap-btn-cyan">✨ Auto-Caption ដោយ AI (Free)</button>
+            <div id="cap-ai-status" style="font-size:11px;color:var(--muted);line-height:1.4;"></div>
+          </div>
+
+          <div class="export-two">
+            <button id="btn-cap-import-srt" class="btn-soft">📥 Import .SRT</button>
+            <button id="btn-cap-export-srt" class="btn-soft">📤 Export .SRT</button>
+            <input id="cap-srt-input" type="file" accept=".srt,text/plain" hidden />
+          </div>
+        </div>
+
+        <!-- 2. Selected Caption Text & Timing -->
+        <div class="card-group">
+          <div class="sec-label">
+            <span>២. កែអក្សរ &amp; ម៉ោង (<b id="cap-cue-label" style="color:#38bdf8;">#1</b>)</span>
+            <div class="quick-chips">
+              <button id="btn-cap-split" class="chip">បំបែក 2</button>
+              <button id="btn-cap-del" class="chip" style="color:#f87171;">លុប</button>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="field-item">
+              <label>ចាប់ផ្តើម (Start s)</label>
+              <input id="cap-cue-start" class="num-inp" type="number" min="0" step="0.1" value="0" />
+            </div>
+            <div class="field-item">
+              <label>បញ្ចប់ (End s)</label>
+              <input id="cap-cue-end" class="num-inp" type="number" min="0.3" step="0.1" value="2.4" />
+            </div>
+          </div>
+          <div class="field-item">
+            <label>អត្ថបទ (ដាក់ [ពាក្យ] ដើម្បី Highlight)</label>
+            <input id="cap-cue-text" type="text" placeholder="វាយ ឬ កែអក្សរ Caption..." />
+          </div>
+        </div>
+
+        <!-- 3. 1-Click Style Picker (All vs This Cue) -->
+        <div class="card-group">
+          <div class="sec-label">
+            <span>៣. រើស STYLE &amp; ANIMATION</span>
+            <button id="btn-cap-clear-ov" class="chip" title="ប្រើ Style រួមវិញ">ប្រើរួម</button>
+          </div>
+          <div class="scope-row">
+            <button id="btn-scope-all" class="scope-btn active">ទាំងអស់ (All)</button>
+            <button id="btn-scope-one" class="scope-btn">តែមួយនេះ (This Cue)</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <select id="cap-tpl-select" title="Caption Style"></select>
+            <select id="cap-anim-select" title="Caption Animation"></select>
+          </div>
+          <select id="cap-font-select"></select>
+          <div id="cap-theme-dots" class="theme-dots"></div>
+          <div class="color-pair">
+            <label class="color-box"><input id="cap-text-color" type="color" value="#FFFFFF" /> ពណ៌អក្សរ</label>
+            <label class="color-box"><input id="cap-accent-color" type="color" value="#F5B800" /> Highlight</label>
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>ទំហំ Scale (រមូរ Mouse បាន)</span><b id="cap-scale-val" style="color:var(--text);">100%</b></div>
+            <input id="cap-scale-slider" type="range" min="0.4" max="2.0" step="0.05" value="1" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head">
+              <span>ទីតាំង Y: <b id="cap-y-val" style="color:var(--text);">1380px</b></span>
+              <div class="quick-chips">
+                <button class="chip" data-cy="340">លើ</button>
+                <button class="chip" data-cy="960">កណ្តាល</button>
+                <button class="chip" data-cy="1380">ក្រោម</button>
+              </div>
+            </div>
+            <input id="cap-y-slider" type="range" min="160" max="1760" step="10" value="1380" />
+          </div>
+        </div>
+
+        <!-- 4. Save/Open Project & Export Video -->
+        <div class="export-area">
+          <div class="export-two">
+            <button id="btn-cap-save-proj" class="btn-soft">💾 Save Project</button>
+            <button id="btn-cap-open-proj" class="btn-soft">📂 Open Project</button>
+            <input id="cap-proj-input" type="file" accept=".json,application/json" hidden />
+          </div>
+          <button id="btn-cap-export-video" class="btn-big-dl" style="background:#38bdf8;color:#041a2b;">⬇ Export Video + Caption (.MP4/.WebM)</button>
+        </div>
+      </aside>
     </div>
 
     <div id="toast"></div>
-    <script type="module" src="js/app.js?v=6"></script>
+    <script type="module" src="js/app.js?v=7"></script>
   </body>
 </html>

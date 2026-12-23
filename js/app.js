@@ -1,15 +1,33 @@
-import { BG_PRESETS, MOTION_STYLES } from "./styles.js?v=6";
-import { renderMotionFrame, createDemoImages } from "./motionRenderer.js?v=6";
-import { TEXT_THEMES, FONTS, TEXT_ANIMATIONS, TEXT_TEMPLATES } from "./textStyles.js?v=6";
-import { renderTextFrame } from "./textRenderer.js?v=6";
-import { sfx, SFX_PRESETS, buildChoreographedSfx } from "./sfx.js?v=6";
+import { BG_PRESETS, MOTION_STYLES } from "./styles.js?v=7";
+import { renderMotionFrame, createDemoImages } from "./motionRenderer.js?v=7";
+import { TEXT_THEMES, FONTS, TEXT_ANIMATIONS, TEXT_TEMPLATES } from "./textStyles.js?v=7";
+import { renderTextFrame } from "./textRenderer.js?v=7";
+import { sfx, SFX_PRESETS, buildChoreographedSfx } from "./sfx.js?v=7";
 import {
   loadUserSettings,
   saveUserSettings,
   savePhotosToDB,
   loadPhotosFromDB,
   clearPhotosInDB
-} from "./storage.js?v=6";
+} from "./storage.js?v=7";
+import {
+  formatTimeShort,
+  parseSRT,
+  formatSRT,
+  extractAudioWavBase64,
+  transcribeWithGemini,
+  buildCaptionProjectJSON,
+  parseCaptionProjectJSON,
+  renderCaptionCompositeFrame,
+  getActiveCue
+} from "./captionEngine.js?v=7";
+
+const STORAGE_GEMINI_KEY = "khmer_studio_gemini_key";
+const DEFAULT_CAPTION_CUES = [
+  { id: "c_demo_1", start: 0.0, end: 2.5, text: "សួស្តី! នេះជា [AI Caption Studio]", override: null },
+  { id: "c_demo_2", start: 2.5, end: 5.2, text: "ដាក់ Video ឬ [Import .SRT] ឥតគិតថ្លៃ", override: null },
+  { id: "c_demo_3", start: 5.2, end: 8.0, text: "កែអក្សរ & ដូរ Style បាន [1 Click]", override: null }
+];
 
 const STORAGE_SAVED = "khmer_studio_saved_styles_v3";
 const demoBitmaps = createDemoImages();
@@ -87,15 +105,48 @@ const state = {
     imgPanY: 0,
     imgFilter: { mode: "color", blur: 0 },
     previewBg: "checker"
+  },
+
+  // Free AI Caption Studio State
+  caption: {
+    videoName: "",
+    videoUrl: "",
+    videoFile: null,
+    duration: 8.0,
+    fitMode: "contain-blur",
+    language: "km",
+    autoHighlight: true,
+    selectedCueIdx: 0,
+    styleScope: "all", // "all" | "one"
+    logoImg: demoBitmaps[0],
+    globalStyle: {
+      templateId: "clean-caption-box",
+      themeId: "matte-dark",
+      fontFamily: "Kantumruy Pro",
+      animId: "spring-pop",
+      animSpeed: 1.1,
+      exitAnim: true,
+      textColorOverride: "",
+      accentOverride: "",
+      cardScale: 1.0,
+      posX: 540,
+      posY: 1380
+    },
+    cues: DEFAULT_CAPTION_CUES.map((c) => ({ ...c }))
   }
 };
+
+const capVideoEl = document.createElement("video");
+capVideoEl.playsInline = true;
+capVideoEl.preload = "auto";
+capVideoEl.crossOrigin = "anonymous";
 
 // ==================== RESTORE AUTO-SAVED USER SETTINGS ====================
 function restoreSavedSession() {
   const saved = loadUserSettings();
   if (!saved) return;
 
-  if (saved.appMode === "video" || saved.appMode === "text") {
+  if (saved.appMode === "video" || saved.appMode === "text" || saved.appMode === "caption") {
     state.appMode = saved.appMode;
   }
   if (saved.sfx) {
@@ -150,6 +201,26 @@ function restoreSavedSession() {
       };
     }
     state.text.previewBg = t.previewBg || "checker";
+  }
+  if (saved.caption && typeof saved.caption === "object") {
+    const c = saved.caption;
+    state.caption.fitMode = c.fitMode || "contain-blur";
+    state.caption.language = c.language || "km";
+    state.caption.autoHighlight = c.autoHighlight ?? true;
+    if (c.globalStyle && typeof c.globalStyle === "object") {
+      state.caption.globalStyle = { ...state.caption.globalStyle, ...c.globalStyle };
+    }
+    if (Array.isArray(c.cues) && c.cues.length) {
+      state.caption.cues = c.cues.map((x, i) => ({
+        id: x.id || `c_${i}`,
+        start: Number(x.start) || 0,
+        end: Math.max((Number(x.start) || 0) + 0.3, Number(x.end) || 2.0),
+        text: String(x.text || ""),
+        override: x.override ? { ...x.override } : null
+      }));
+      const lastEnd = state.caption.cues[state.caption.cues.length - 1]?.end || 8.0;
+      state.caption.duration = Math.max(4.0, lastEnd);
+    }
   }
 }
 try { restoreSavedSession(); } catch (e) { console.warn("Settings restore skipped:", e); }
@@ -206,6 +277,13 @@ function scheduleAutoSave(savePhotos = false) {
         imgPanY: state.text.imgPanY,
         imgFilter: state.text.imgFilter,
         previewBg: state.text.previewBg
+      },
+      caption: {
+        fitMode: state.caption.fitMode,
+        language: state.caption.language,
+        autoHighlight: state.caption.autoHighlight,
+        globalStyle: state.caption.globalStyle,
+        cues: state.caption.cues
       }
     });
     flashAutoSaveBadge();
@@ -243,16 +321,19 @@ function showToast(msg) {
 }
 
 function activeDuration() {
-  return state.appMode === "video" ? state.video.duration : state.text.duration;
+  if (state.appMode === "video") return state.video.duration;
+  if (state.appMode === "caption") {
+    const maxCue = state.caption.cues.reduce((m, c) => Math.max(m, Number(c.end) || 0), 0);
+    return Math.max(1.5, capVideoEl.duration && isFinite(capVideoEl.duration) ? capVideoEl.duration : (state.caption.duration || maxCue || 8));
+  }
+  return state.text.duration;
 }
 
 function setActiveDuration(newSec) {
-  const clamped = Math.min(120, Math.max(1.5, Number(Number(newSec).toFixed(1)) || 3.5));
-  if (state.appMode === "video") {
-    state.video.duration = clamped;
-  } else {
-    state.text.duration = clamped;
-  }
+  const clamped = Math.min(600, Math.max(1.5, Number(Number(newSec).toFixed(1)) || 3.5));
+  if (state.appMode === "video") state.video.duration = clamped;
+  else if (state.appMode === "caption") state.caption.duration = clamped;
+  else state.text.duration = clamped;
   document.getElementById("dur-input").value = clamped;
   if (state.time > clamped) state.time = 0;
   resetLiveSfxSchedule();
@@ -264,6 +345,9 @@ function draw() {
   const dur = activeDuration();
   if (state.appMode === "video") {
     renderMotionFrame(ctx, state.video, state.time);
+  } else if (state.appMode === "caption") {
+    renderCaptionCompositeFrame(ctx, capVideoEl, state.caption, state.time);
+    highlightActiveCueInList();
   } else {
     renderTextFrame(ctx, state.text, state.time, { exportMode: false });
   }
@@ -300,25 +384,38 @@ function applyModeUI(mode) {
   state.appMode = mode;
   document.getElementById("tab-video").classList.toggle("active", mode === "video");
   document.getElementById("tab-text").classList.toggle("active", mode === "text");
+  document.getElementById("tab-caption").classList.toggle("active", mode === "caption");
   document.getElementById("panel-video").classList.toggle("hidden", mode !== "video");
   document.getElementById("panel-text").classList.toggle("hidden", mode !== "text");
+  document.getElementById("panel-caption").classList.toggle("hidden", mode !== "caption");
   document.getElementById("text-bg-select").classList.toggle("hidden", mode !== "text");
+  document.getElementById("btn-cap-add").classList.toggle("hidden", mode !== "caption");
+  document.getElementById("saved-styles-wrap").classList.toggle("hidden", mode === "caption");
   document.getElementById("left-title").textContent =
-    mode === "video" ? "VIDEO MOTION STYLES (10)" : "CLEAN TEXT STYLES (12)";
-  document.getElementById("dur-input").value = activeDuration();
+    mode === "video" ? "VIDEO MOTION STYLES (10)" : mode === "text" ? "CLEAN TEXT STYLES (12)" : `CAPTIONS (${state.caption.cues.length})`;
+  document.getElementById("dur-input").value = Number(activeDuration().toFixed(1));
+
+  if (mode !== "caption" && !capVideoEl.paused) {
+    try { capVideoEl.pause(); } catch {}
+  }
 
   state.time = 0;
-  state.playing = true;
-  document.getElementById("btn-play").textContent = "⏸ Pause";
+  if (mode === "caption" && state.caption.videoUrl) {
+    try { capVideoEl.currentTime = 0; } catch {}
+  }
+  state.playing = mode !== "caption" || !state.caption.videoUrl;
+  document.getElementById("btn-play").textContent = state.playing ? "⏸ Pause" : "▶ Play";
   resetLiveSfxSchedule();
   renderLeftList();
   if (mode === "text") renderTextInspector();
+  else if (mode === "caption") renderCaptionInspector();
   else syncVideoControlsFromState();
   draw();
 }
 
 document.getElementById("tab-video").onclick = () => { applyModeUI("video"); scheduleAutoSave(); };
 document.getElementById("tab-text").onclick = () => { applyModeUI("text"); scheduleAutoSave(); };
+document.getElementById("tab-caption").onclick = () => { applyModeUI("caption"); scheduleAutoSave(); };
 
 // ==================== LEFT LIST & SAVED PRESETS ====================
 function renderLeftList() {
@@ -348,6 +445,35 @@ function renderLeftList() {
       };
       list.appendChild(btn);
     }
+  } else if (state.appMode === "caption") {
+    document.getElementById("left-title").textContent = `CAPTIONS (${state.caption.cues.length})`;
+    if (!state.caption.cues.length) {
+      list.innerHTML = `<div style="font-size:12px;color:var(--muted);padding:6px;">មិនទាន់មាន Caption ទេ — ចុច <b>+ បន្ថែម</b>, <b>Import .SRT</b> ឬ <b>Auto-Caption AI</b>!</div>`;
+    }
+    state.caption.cues.forEach((cue, idx) => {
+      const card = document.createElement("div");
+      card.className = `cue-card ${state.caption.selectedCueIdx === idx ? "active" : ""}`;
+      card.dataset.cueIdx = String(idx);
+      const ovBadge = cue.override ? " • ★ Custom" : "";
+      card.innerHTML = `
+        <div class="cue-head">
+          <span>#${idx + 1} • ${formatTimeShort(cue.start)} → ${formatTimeShort(cue.end)}${ovBadge}</span>
+        </div>
+        <div class="cue-txt"></div>
+      `;
+      card.querySelector(".cue-txt").textContent = cue.text || "(ទទេ)";
+      card.onclick = () => {
+        state.caption.selectedCueIdx = idx;
+        state.time = Math.min(cue.end, cue.start + 0.45);
+        if (state.caption.videoUrl) {
+          try { capVideoEl.currentTime = state.time; } catch {}
+        }
+        renderLeftList();
+        renderCaptionInspector();
+        draw();
+      };
+      list.appendChild(card);
+    });
   } else {
     for (const tpl of TEXT_TEMPLATES) {
       const btn = document.createElement("button");
@@ -744,6 +870,11 @@ canvas.addEventListener("wheel", (e) => {
     item.scale = Math.min(2.5, Math.max(0.4, Number((item.scale + delta).toFixed(2))));
     updateSelectedThumbScaleUI();
     scheduleAutoSave(true);
+  } else if (state.appMode === "caption") {
+    const tgt = getCaptionStyleTarget();
+    tgt.cardScale = Math.min(2.0, Math.max(0.4, Number(((tgt.cardScale ?? state.caption.globalStyle.cardScale) + delta).toFixed(2))));
+    syncCaptionStyleUI();
+    scheduleAutoSave();
   } else {
     state.text.cardScale = Math.min(2.3, Math.max(0.35, Number((state.text.cardScale + delta).toFixed(2))));
     syncTextPosScaleUI();
@@ -770,6 +901,13 @@ canvas.addEventListener("pointermove", (e) => {
   if (state.appMode === "video") {
     const item = state.video.images[state.video.selectedIdx];
     if (item) { item.panX += dx; item.panY += dy; }
+  } else if (state.appMode === "caption") {
+    const tgt = getCaptionStyleTarget();
+    const curX = tgt.posX ?? state.caption.globalStyle.posX;
+    const curY = tgt.posY ?? state.caption.globalStyle.posY;
+    tgt.posX = Math.max(80, Math.min(1000, curX + dx));
+    tgt.posY = Math.max(120, Math.min(1800, curY + dy));
+    syncCaptionStyleUI();
   } else {
     state.text.posX = Math.max(60, Math.min(1020, state.text.posX + dx));
     state.text.posY = Math.max(80, Math.min(1840, state.text.posY + dy));
@@ -1155,14 +1293,24 @@ function loop(ts) {
     const dt = Math.min(0.05, (ts - lastTs) / 1000);
     lastTs = ts;
     const dur = activeDuration();
-    const prevT = state.time;
-    state.time += dt;
-    if (state.time >= dur) {
-      state.time = 0;
-      resetLiveSfxSchedule();
-      checkLiveSfxTriggers(0, 0.01);
+    if (state.appMode === "caption" && state.caption.videoUrl && capVideoEl.readyState >= 2) {
+      if (capVideoEl.ended) {
+        capVideoEl.currentTime = 0;
+        capVideoEl.play().catch(() => {});
+      }
+      state.time = capVideoEl.currentTime;
     } else {
-      checkLiveSfxTriggers(prevT, state.time);
+      const prevT = state.time;
+      state.time += dt;
+      if (state.time >= dur) {
+        state.time = 0;
+        if (state.appMode !== "caption") {
+          resetLiveSfxSchedule();
+          checkLiveSfxTriggers(0, 0.01);
+        }
+      } else if (state.appMode !== "caption") {
+        checkLiveSfxTriggers(prevT, state.time);
+      }
     }
     draw();
   } else {
@@ -1174,12 +1322,19 @@ function loop(ts) {
 document.getElementById("btn-play").onclick = () => {
   state.playing = !state.playing;
   document.getElementById("btn-play").textContent = state.playing ? "⏸ Pause" : "▶ Play";
+  if (state.appMode === "caption" && state.caption.videoUrl) {
+    if (state.playing) capVideoEl.play().catch(() => {});
+    else capVideoEl.pause();
+  }
   sfx.init();
 };
 document.getElementById("scrub").oninput = (e) => {
   state.playing = false;
   document.getElementById("btn-play").textContent = "▶ Play";
   state.time = parseFloat(e.target.value);
+  if (state.appMode === "caption" && state.caption.videoUrl) {
+    try { capVideoEl.pause(); capVideoEl.currentTime = state.time; } catch {}
+  }
   draw();
 };
 
@@ -1514,6 +1669,498 @@ document.getElementById("btn-export-video").onclick = () => {
 document.getElementById("btn-export-video-nobg").onclick = exportTransparentMOV;
 document.getElementById("btn-dl-alpha").onclick = exportTransparentMOV;
 document.getElementById("btn-dl-green").onclick = () => exportVideoFile({ greenScreenText: true });
+
+// ==================== CAPTION STUDIO (FREE GEMINI BYOK + SRT + PROJECT JSON) ====================
+function getCaptionStyleTarget() {
+  if (state.caption.styleScope === "one") {
+    const cue = state.caption.cues[state.caption.selectedCueIdx];
+    if (cue) {
+      if (!cue.override) cue.override = {};
+      return cue.override;
+    }
+  }
+  return state.caption.globalStyle;
+}
+
+function getEffectiveCaptionStyle() {
+  const g = state.caption.globalStyle;
+  if (state.caption.styleScope === "one") {
+    const cue = state.caption.cues[state.caption.selectedCueIdx];
+    if (cue?.override) return { ...g, ...cue.override };
+  }
+  return g;
+}
+
+let lastHighlightedCueIdx = -1;
+function highlightActiveCueInList() {
+  const hit = getActiveCue(state.caption.cues, state.time);
+  const activeIdx = hit ? hit.index : -1;
+  if (activeIdx === lastHighlightedCueIdx) return;
+  lastHighlightedCueIdx = activeIdx;
+  if (!state.playing) return;
+  document.querySelectorAll("#style-list .cue-card").forEach((el) => {
+    el.classList.toggle("active", Number(el.dataset.cueIdx) === activeIdx);
+  });
+}
+
+function syncCaptionStyleUI() {
+  const eff = getEffectiveCaptionStyle();
+  const tplSel = document.getElementById("cap-tpl-select");
+  if (!tplSel.options.length) {
+    for (const tpl of TEXT_TEMPLATES) {
+      const o = document.createElement("option");
+      o.value = tpl.id; o.textContent = `${tpl.num}. ${tpl.name}`;
+      tplSel.appendChild(o);
+    }
+  }
+  tplSel.value = eff.templateId || "clean-caption-box";
+
+  const animSel = document.getElementById("cap-anim-select");
+  if (!animSel.options.length) {
+    for (const an of TEXT_ANIMATIONS) {
+      const o = document.createElement("option");
+      o.value = an.id; o.textContent = `${an.icon} ${an.name}`;
+      animSel.appendChild(o);
+    }
+  }
+  animSel.value = eff.animId || "spring-pop";
+
+  const fontSel = document.getElementById("cap-font-select");
+  if (!fontSel.options.length) {
+    for (const fn of FONTS) {
+      const o = document.createElement("option");
+      o.value = fn.id; o.textContent = fn.label;
+      fontSel.appendChild(o);
+    }
+  }
+  fontSel.value = eff.fontFamily || "Kantumruy Pro";
+
+  const dots = document.getElementById("cap-theme-dots");
+  dots.innerHTML = "";
+  const activeTheme = TEXT_THEMES.find((t) => t.id === eff.themeId) || TEXT_THEMES[1];
+  for (const th of TEXT_THEMES) {
+    const d = document.createElement("button");
+    d.className = `t-dot ${activeTheme.id === th.id ? "active" : ""}`;
+    d.style.background = th.isLight
+      ? `linear-gradient(135deg, #ffffff 48%, ${th.accent} 52%)`
+      : `linear-gradient(135deg, #141720 48%, ${th.accent} 52%)`;
+    d.title = th.name;
+    d.onclick = () => {
+      const tgt = getCaptionStyleTarget();
+      tgt.themeId = th.id;
+      tgt.textColorOverride = "";
+      tgt.accentOverride = "";
+      syncCaptionStyleUI();
+      renderLeftList();
+      scheduleAutoSave();
+      draw();
+    };
+    dots.appendChild(d);
+  }
+
+  document.getElementById("cap-text-color").value = eff.textColorOverride || activeTheme.textPrimary;
+  document.getElementById("cap-accent-color").value = eff.accentOverride || activeTheme.accent;
+  const sc = eff.cardScale ?? 1;
+  document.getElementById("cap-scale-slider").value = sc;
+  document.getElementById("cap-scale-val").textContent = `${Math.round(sc * 100)}%`;
+  const py = Math.round(eff.posY ?? 1380);
+  document.getElementById("cap-y-slider").value = py;
+  document.getElementById("cap-y-val").textContent = `${py}px`;
+  document.getElementById("btn-scope-all").classList.toggle("active", state.caption.styleScope === "all");
+  document.getElementById("btn-scope-one").classList.toggle("active", state.caption.styleScope === "one");
+}
+
+function renderCaptionInspector() {
+  const keyInp = document.getElementById("cap-gemini-key");
+  try { keyInp.value = localStorage.getItem(STORAGE_GEMINI_KEY) || ""; } catch {}
+  document.getElementById("cap-lang").value = state.caption.language;
+  document.getElementById("cap-auto-hl").checked = state.caption.autoHighlight;
+  document.querySelectorAll("#cap-fit-grid .mode-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.fit === state.caption.fitMode);
+  });
+  document.getElementById("cap-video-badge").textContent = state.caption.videoName
+    ? state.caption.videoName.slice(0, 18)
+    : "គ្មានវីដេអូ";
+
+  const idx = Math.min(Math.max(0, state.caption.selectedCueIdx), Math.max(0, state.caption.cues.length - 1));
+  state.caption.selectedCueIdx = idx;
+  const cue = state.caption.cues[idx];
+  document.getElementById("cap-cue-label").textContent = cue ? `#${idx + 1}` : "-";
+  document.getElementById("cap-cue-start").value = cue ? cue.start : 0;
+  document.getElementById("cap-cue-end").value = cue ? cue.end : 2;
+  document.getElementById("cap-cue-text").value = cue ? cue.text : "";
+  syncCaptionStyleUI();
+}
+
+function loadCaptionVideoFile(file) {
+  if (!file || !file.type.startsWith("video/")) {
+    showToast("សូមជ្រើសឯកសារវីដេអូ (.MP4 / .MOV / .WebM)!");
+    return;
+  }
+  if (state.caption.videoUrl) {
+    try { URL.revokeObjectURL(state.caption.videoUrl); } catch {}
+  }
+  state.caption.videoFile = file;
+  state.caption.videoName = file.name;
+  state.caption.videoUrl = URL.createObjectURL(file);
+  capVideoEl.src = state.caption.videoUrl;
+  capVideoEl.onloadedmetadata = () => {
+    state.caption.duration = Math.max(1.5, capVideoEl.duration || 8);
+    state.time = 0;
+    capVideoEl.currentTime = 0;
+    document.getElementById("dur-input").value = Number(state.caption.duration.toFixed(1));
+    document.getElementById("cap-video-badge").textContent = file.name.slice(0, 18);
+    showToast(`បានដាក់វីដេអូ (${state.caption.duration.toFixed(1)}s) រួចរាល់!`);
+    draw();
+  };
+  capVideoEl.onloadeddata = () => draw();
+  capVideoEl.onseeked = () => draw();
+}
+
+const capDropVideo = document.getElementById("cap-drop-video");
+const capVideoInput = document.getElementById("cap-video-input");
+capDropVideo.onclick = () => capVideoInput.click();
+capVideoInput.onchange = (e) => { if (e.target.files?.[0]) loadCaptionVideoFile(e.target.files[0]); };
+capDropVideo.ondragover = (e) => { e.preventDefault(); capDropVideo.classList.add("drag"); };
+capDropVideo.ondragleave = () => capDropVideo.classList.remove("drag");
+capDropVideo.ondrop = (e) => {
+  e.preventDefault();
+  capDropVideo.classList.remove("drag");
+  if (e.dataTransfer.files?.[0]) loadCaptionVideoFile(e.dataTransfer.files[0]);
+};
+
+document.querySelectorAll("#cap-fit-grid .mode-btn").forEach((b) => {
+  b.onclick = () => {
+    state.caption.fitMode = b.dataset.fit;
+    document.querySelectorAll("#cap-fit-grid .mode-btn").forEach((x) => x.classList.toggle("active", x === b));
+    scheduleAutoSave();
+    draw();
+  };
+});
+
+document.getElementById("cap-gemini-key").oninput = (e) => {
+  try { localStorage.setItem(STORAGE_GEMINI_KEY, e.target.value.trim()); } catch {}
+};
+document.getElementById("cap-lang").onchange = (e) => { state.caption.language = e.target.value; scheduleAutoSave(); };
+document.getElementById("cap-auto-hl").onchange = (e) => { state.caption.autoHighlight = e.target.checked; scheduleAutoSave(); };
+
+document.getElementById("btn-cap-ai").onclick = async () => {
+  const statusEl = document.getElementById("cap-ai-status");
+  const btn = document.getElementById("btn-cap-ai");
+  const apiKey = document.getElementById("cap-gemini-key").value.trim();
+  if (!state.caption.videoFile) {
+    statusEl.textContent = "⚠ សូមដាក់ Video (.MP4) ជាមុន!";
+    showToast("សូមដាក់ Video ជាមុន!");
+    return;
+  }
+  if (!apiKey) {
+    statusEl.textContent = "⚠ សូមបញ្ចូល Google AI Studio Free API Key (ចុច 'យក Key Free ↗')!";
+    showToast("ត្រូវការ Gemini Free API Key!");
+    return;
+  }
+  try { localStorage.setItem(STORAGE_GEMINI_KEY, apiKey); } catch {}
+  btn.disabled = true;
+  btn.textContent = "⏳ កំពុងទាញសំឡេង...";
+  statusEl.textContent = "កំពុងស្រង់ Audio តូចៗពីវីដេអូ (ក្នុង Browser ផ្ទាល់)...";
+  try {
+    const audio = await extractAudioWavBase64(state.caption.videoFile);
+    btn.textContent = "✨ AI កំពុងស្តាប់ & សរសេរ Caption...";
+    statusEl.textContent = `បានស្រង់សំឡេង ${(audio.bytes / 1024 / 1024).toFixed(2)} MB — កំពុងវិភាគភាសា...${audio.truncated ? " (កាត់ត្រឹម 4 នាទីដំបូង)" : ""}`;
+    const res = await transcribeWithGemini({
+      apiKey,
+      audioBase64: audio.base64,
+      mimeType: audio.mimeType,
+      duration: Math.min(audio.duration, 240),
+      language: state.caption.language,
+      autoHighlight: state.caption.autoHighlight
+    });
+    state.caption.cues = res.cues;
+    state.caption.selectedCueIdx = 0;
+    state.time = res.cues[0]?.start || 0;
+    if (state.caption.videoUrl) {
+      try { capVideoEl.currentTime = state.time; } catch {}
+    }
+    renderLeftList();
+    renderCaptionInspector();
+    scheduleAutoSave();
+    draw();
+    statusEl.textContent = `✓ បានបង្កើត ${res.cues.length} Captions (${res.model})! កែអក្សរ ឬ ដូរ Style បានភ្លាម។`;
+    showToast(`AI បង្កើតបាន ${res.cues.length} Captions!`);
+  } catch (err) {
+    statusEl.textContent = `✕ Error: ${err.message || err}`;
+    showToast("AI Auto-Caption មិនជោគជ័យ!");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "✨ Auto-Caption ដោយ AI (Free)";
+  }
+};
+
+// Free SRT Import & Export
+document.getElementById("btn-cap-import-srt").onclick = () => document.getElementById("cap-srt-input").click();
+document.getElementById("cap-srt-input").onchange = async (e) => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  const cues = parseSRT(await f.text());
+  e.target.value = "";
+  if (!cues.length) { showToast("ឯកសារ .SRT មិនមាន Caption ត្រឹមត្រូវ!"); return; }
+  state.caption.cues = cues;
+  state.caption.selectedCueIdx = 0;
+  state.time = cues[0].start;
+  if (!state.caption.videoUrl) state.caption.duration = Math.max(4, cues[cues.length - 1].end);
+  renderLeftList();
+  renderCaptionInspector();
+  scheduleAutoSave();
+  draw();
+  showToast(`បាន Import ${cues.length} Captions ពី .SRT!`);
+};
+document.getElementById("btn-cap-export-srt").onclick = () => {
+  if (!state.caption.cues.length) { showToast("មិនមាន Caption សម្រាប់ Export!"); return; }
+  const blob = new Blob([formatSRT(state.caption.cues)], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  const base = (state.caption.videoName || "khmer-captions").replace(/\.[^.]+$/, "");
+  a.download = `${base}.srt`;
+  a.click();
+  showToast("បានទាញយក .SRT!");
+};
+
+// Caption Cue Editing
+document.getElementById("btn-cap-add").onclick = () => {
+  const last = state.caption.cues[state.caption.cues.length - 1];
+  const start = last ? Number(last.end.toFixed(1)) : Number(state.time.toFixed(1));
+  const end = Number((start + 2.2).toFixed(1));
+  state.caption.cues.push({ id: `c_${Date.now()}`, start, end, text: "អត្ថបទ Caption [ថ្មី]", override: null });
+  state.caption.selectedCueIdx = state.caption.cues.length - 1;
+  state.time = start + 0.4;
+  renderLeftList();
+  renderCaptionInspector();
+  scheduleAutoSave();
+  draw();
+};
+document.getElementById("btn-cap-del").onclick = () => {
+  if (!state.caption.cues.length) return;
+  state.caption.cues.splice(state.caption.selectedCueIdx, 1);
+  state.caption.selectedCueIdx = Math.max(0, state.caption.selectedCueIdx - 1);
+  renderLeftList();
+  renderCaptionInspector();
+  scheduleAutoSave();
+  draw();
+};
+document.getElementById("btn-cap-split").onclick = () => {
+  const cue = state.caption.cues[state.caption.selectedCueIdx];
+  if (!cue) return;
+  const midT = Number(((cue.start + cue.end) / 2).toFixed(2));
+  const words = cue.text.trim().split(/\s+/);
+  const midW = Math.max(1, Math.ceil(words.length / 2));
+  const part1 = words.length > 1 ? words.slice(0, midW).join(" ") : cue.text;
+  const part2 = words.length > 1 ? words.slice(midW).join(" ") : cue.text;
+  const oldEnd = cue.end;
+  cue.end = midT;
+  cue.text = part1;
+  state.caption.cues.splice(state.caption.selectedCueIdx + 1, 0, {
+    id: `c_${Date.now()}`,
+    start: midT,
+    end: Math.max(midT + 0.4, oldEnd),
+    text: part2,
+    override: cue.override ? { ...cue.override } : null
+  });
+  renderLeftList();
+  renderCaptionInspector();
+  scheduleAutoSave();
+  draw();
+  showToast("បានបំបែកជា 2 Captions!");
+};
+document.getElementById("cap-cue-start").oninput = (e) => {
+  const cue = state.caption.cues[state.caption.selectedCueIdx];
+  if (!cue) return;
+  cue.start = Math.max(0, Number(e.target.value) || 0);
+  if (cue.end < cue.start + 0.3) cue.end = Number((cue.start + 0.3).toFixed(1));
+  renderLeftList();
+  scheduleAutoSave();
+  draw();
+};
+document.getElementById("cap-cue-end").oninput = (e) => {
+  const cue = state.caption.cues[state.caption.selectedCueIdx];
+  if (!cue) return;
+  cue.end = Math.max(cue.start + 0.3, Number(e.target.value) || 0.4);
+  renderLeftList();
+  scheduleAutoSave();
+  draw();
+};
+document.getElementById("cap-cue-text").oninput = (e) => {
+  const cue = state.caption.cues[state.caption.selectedCueIdx];
+  if (!cue) return;
+  cue.text = e.target.value;
+  renderLeftList();
+  scheduleAutoSave();
+  draw();
+};
+
+// Scope & 1-Click Style Pickers
+document.getElementById("btn-scope-all").onclick = () => {
+  state.caption.styleScope = "all";
+  syncCaptionStyleUI();
+};
+document.getElementById("btn-scope-one").onclick = () => {
+  state.caption.styleScope = "one";
+  syncCaptionStyleUI();
+};
+document.getElementById("btn-cap-clear-ov").onclick = () => {
+  const cue = state.caption.cues[state.caption.selectedCueIdx];
+  if (!cue) return;
+  cue.override = null;
+  state.caption.styleScope = "all";
+  syncCaptionStyleUI();
+  renderLeftList();
+  scheduleAutoSave();
+  draw();
+  showToast("បានត្រឡប់ទៅប្រើ Style រួមវិញ!");
+};
+document.getElementById("cap-tpl-select").onchange = (e) => {
+  getCaptionStyleTarget().templateId = e.target.value;
+  renderLeftList(); scheduleAutoSave(); draw();
+};
+document.getElementById("cap-anim-select").onchange = (e) => {
+  getCaptionStyleTarget().animId = e.target.value;
+  const cue = state.caption.cues[state.caption.selectedCueIdx];
+  if (cue) {
+    state.time = cue.start + 0.12;
+    if (state.caption.videoUrl) try { capVideoEl.currentTime = state.time; } catch {}
+  }
+  renderLeftList(); scheduleAutoSave(); draw();
+};
+document.getElementById("cap-font-select").onchange = (e) => {
+  getCaptionStyleTarget().fontFamily = e.target.value;
+  renderLeftList(); scheduleAutoSave(); draw();
+};
+document.getElementById("cap-text-color").oninput = (e) => {
+  getCaptionStyleTarget().textColorOverride = e.target.value;
+  scheduleAutoSave(); draw();
+};
+document.getElementById("cap-accent-color").oninput = (e) => {
+  getCaptionStyleTarget().accentOverride = e.target.value;
+  scheduleAutoSave(); draw();
+};
+document.getElementById("cap-scale-slider").oninput = (e) => {
+  getCaptionStyleTarget().cardScale = parseFloat(e.target.value);
+  document.getElementById("cap-scale-val").textContent = `${Math.round(parseFloat(e.target.value) * 100)}%`;
+  scheduleAutoSave(); draw();
+};
+document.getElementById("cap-y-slider").oninput = (e) => {
+  getCaptionStyleTarget().posY = Number(e.target.value);
+  document.getElementById("cap-y-val").textContent = `${Number(e.target.value)}px`;
+  scheduleAutoSave(); draw();
+};
+document.querySelectorAll("[data-cy]").forEach((btn) => {
+  btn.onclick = () => {
+    const y = Number(btn.dataset.cy);
+    getCaptionStyleTarget().posY = y;
+    syncCaptionStyleUI();
+    scheduleAutoSave(); draw();
+  };
+});
+
+// Save / Open Editable Project JSON (No API Key inside!)
+document.getElementById("btn-cap-save-proj").onclick = () => {
+  const json = buildCaptionProjectJSON(state.caption);
+  const blob = new Blob([json], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  const base = (state.caption.videoName || "khmer-studio").replace(/\.[^.]+$/, "");
+  a.download = `${base}-project.json`;
+  a.click();
+  showToast("បានរក្សាទុក Project (.json) សម្រាប់កែពេលក្រោយ!");
+};
+document.getElementById("btn-cap-open-proj").onclick = () => document.getElementById("cap-proj-input").click();
+document.getElementById("cap-proj-input").onchange = async (e) => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  try {
+    const proj = parseCaptionProjectJSON(await f.text());
+    if (proj.fitMode) state.caption.fitMode = proj.fitMode;
+    if (proj.globalStyle) state.caption.globalStyle = { ...state.caption.globalStyle, ...proj.globalStyle };
+    state.caption.cues = proj.cues;
+    state.caption.selectedCueIdx = 0;
+    if (!state.caption.videoUrl && proj.duration) state.caption.duration = proj.duration;
+    renderLeftList();
+    renderCaptionInspector();
+    scheduleAutoSave();
+    draw();
+    showToast(`បានបើក Project (${proj.cues.length} Captions)!`);
+  } catch (err) {
+    showToast("ឯកសារ Project មិនត្រឹមត្រូវ!");
+  } finally {
+    e.target.value = "";
+  }
+};
+
+// Export Video + Burned-in Captions + Original Audio!
+document.getElementById("btn-cap-export-video").onclick = async () => {
+  if (state.recording) return;
+  if (!state.caption.videoUrl) {
+    showToast("សូមដាក់ Video (.MP4) ជាមុនទើប Export បាន!");
+    return;
+  }
+  state.recording = true;
+  state.playing = false;
+  const btn = document.getElementById("btn-cap-export-video");
+  btn.disabled = true;
+
+  const dur = activeDuration();
+  const vStream = canvas.captureStream(30);
+  const tracks = [...vStream.getVideoTracks()];
+  try {
+    const capVidStream = capVideoEl.captureStream ? capVideoEl.captureStream() : (capVideoEl.mozCaptureStream ? capVideoEl.mozCaptureStream() : null);
+    if (capVidStream) {
+      const aTracks = capVidStream.getAudioTracks();
+      if (aTracks.length) tracks.push(aTracks[0]);
+    }
+  } catch {}
+  const combined = new MediaStream(tracks);
+  const candidates = [
+    { mime: "video/mp4;codecs=avc1,mp4a.40.2", ext: "mp4" },
+    { mime: "video/mp4", ext: "mp4" },
+    { mime: "video/webm;codecs=vp9,opus", ext: "webm" },
+    { mime: "video/webm", ext: "webm" }
+  ];
+  const chosen = candidates.find((c) => MediaRecorder.isTypeSupported(c.mime)) || candidates[candidates.length - 1];
+  const rec = new MediaRecorder(combined, { mimeType: chosen.mime, videoBitsPerSecond: 10000000 });
+  const chunks = [];
+  rec.ondataavailable = (ev) => { if (ev.data.size > 0) chunks.push(ev.data); };
+  const finished = new Promise((res) => { rec.onstop = () => res(new Blob(chunks, { type: chosen.mime })); });
+
+  capVideoEl.currentTime = 0;
+  capVideoEl.muted = false;
+  await new Promise((res) => { capVideoEl.onseeked = res; setTimeout(res, 250); });
+  rec.start();
+  await capVideoEl.play().catch(() => {});
+
+  await new Promise((resolve) => {
+    function step() {
+      state.time = capVideoEl.currentTime;
+      renderCaptionCompositeFrame(ctx, capVideoEl, state.caption, state.time);
+      const pct = Math.min(100, Math.round((state.time / Math.max(0.1, dur)) * 100));
+      btn.textContent = `⏺ កំពុង Export Video... ${pct}%`;
+      if (!capVideoEl.ended && state.time < dur - 0.03) requestAnimationFrame(step);
+      else resolve();
+    }
+    requestAnimationFrame(step);
+  });
+
+  capVideoEl.pause();
+  rec.stop();
+  const blob = await finished;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  const base = (state.caption.videoName || "khmer-captioned").replace(/\.[^.]+$/, "");
+  a.download = `${base}-captioned.${chosen.ext}`;
+  a.click();
+
+  btn.disabled = false;
+  btn.textContent = "⬇ Export Video + Caption (.MP4/.WebM)";
+  state.recording = false;
+  showToast(`បាន Export វីដេអូ (.${chosen.ext}) រួចរាល់!`);
+};
 
 // ==================== BOOT INSTANTLY & RESTORE SAVED PHOTOS FROM INDEXEDDB ====================
 renderThumbs();
