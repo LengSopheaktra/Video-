@@ -4,6 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Khmer Motion &amp; Text Studio (9:16)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
     <style>
       @font-face {
         font-family: "Koh Santepheap";
@@ -50,13 +53,19 @@
 
       * { box-sizing: border-box; margin: 0; padding: 0; }
       body {
-        font-family: "Montserrat", "Kantumruy Pro", "Koh Santepheap", sans-serif;
+        font-family: "Inter", "Kantumruy Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
         background: var(--bg);
         color: var(--text);
         height: 100vh;
         display: flex;
         flex-direction: column;
         overflow: hidden;
+      }
+      #time-label, .dur-inp, .cue-head, .num-inp, .slider-head b {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-variant-numeric: tabular-nums;
       }
 
       ::-webkit-scrollbar { width: 6px; }
@@ -986,7 +995,7 @@
             <div id="cap-drop-srt" class="cap-drop-srt">
               📥 ចុច ឬ ទម្លាក់ File .SRT / .VTT / .TXT<br />
               <span style="font-size:10.5px;font-weight:500;opacity:0.85;">គាំទ្រ CapCut, YouTube, UTF-8 &amp; UTF-16</span>
-              <input id="cap-srt-input" type="file" accept=".srt,.vtt,.txt,text/plain,application/x-subrip" hidden />
+              <input id="cap-srt-input" type="file" accept=".srt,.vtt,.txt" hidden />
             </div>
             <button id="btn-cap-import-srt" class="btn-soft" style="width:100%;">📂 ជ្រើសរើស File .SRT ពីកុំព្យូទ័រ</button>
             <div id="cap-ai-status" class="cap-status-ok hidden"></div>
@@ -1108,6 +1117,6 @@
     </div>
 
     <div id="toast"></div>
-    <script type="module" src="js/app.js?v=8"></script>
+    <script type="module" src="js/app.js?v=9"></script>
   </body>
 </html>

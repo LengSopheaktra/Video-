@@ -1,7 +1,7 @@
 // Free Caption Studio Engine: SRT Import/Export + Client-side Audio Extract + Gemini Free API (BYOK) + Project JSON + 9:16 Composite Renderer
 
-import { TEXT_TEMPLATES, TEXT_THEMES } from "./textStyles.js?v=8";
-import { renderTextFrame } from "./textRenderer.js?v=8";
+import { TEXT_TEMPLATES, TEXT_THEMES } from "./textStyles.js?v=9";
+import { renderTextFrame } from "./textRenderer.js?v=9";
 
 export function formatTimeShort(sec) {
   const s = Math.max(0, Number(sec) || 0);
@@ -20,8 +20,13 @@ function toSrtTimestamp(sec) {
   return `${p(h)}:${p(m)}:${p(s)},${p(ms, 3)}`;
 }
 
+const KH_DIGITS = { "០": "0", "១": "1", "២": "2", "៣": "3", "៤": "4", "៥": "5", "៦": "6", "៧": "7", "៨": "8", "៩": "9" };
+function normalizeDigits(str) {
+  return String(str || "").replace(/[០-៩]/g, (ch) => KH_DIGITS[ch] || ch);
+}
+
 function parseSrtTimestamp(str) {
-  const clean = String(str || "")
+  const clean = normalizeDigits(str)
     .trim()
     .replace(/[,\u060C]/g, ".")
     .replace(/[^\d:.]/g, "");
@@ -61,6 +66,7 @@ export function parseSRT(rawText) {
   const text = String(rawText || "")
     .replace(/^\uFEFF/, "")
     .replace(/\u200B/g, "")
+    .replace(/\u00A0/g, " ")
     .replace(/\r\n/g, "\n")
     .replace(/\r/g, "\n");
   const lines = text.split("\n");
@@ -68,7 +74,7 @@ export function parseSRT(rawText) {
 
   let i = 0;
   while (i < lines.length) {
-    const m = lines[i].match(TIME_LINE_RE);
+    const m = normalizeDigits(lines[i]).match(TIME_LINE_RE);
     if (!m) { i++; continue; }
 
     const start = Number(Math.max(0, parseSrtTimestamp(m[1])).toFixed(2));
@@ -80,9 +86,9 @@ export function parseSRT(rawText) {
       const cur = lines[i];
       const trimmed = cur.trim();
       if (!trimmed) { i++; break; }
-      if (TIME_LINE_RE.test(trimmed)) break;
+      if (TIME_LINE_RE.test(normalizeDigits(trimmed))) break;
       // Stop if this line is a bare sequence number right before a timestamp line
-      if (/^\d+$/.test(trimmed) && i + 1 < lines.length && TIME_LINE_RE.test(lines[i + 1].trim())) {
+      if (/^\d+$/.test(normalizeDigits(trimmed)) && i + 1 < lines.length && TIME_LINE_RE.test(normalizeDigits(lines[i + 1].trim()))) {
         break;
       }
       bodyLines.push(trimmed.replace(/<[^>]+>/g, "").replace(/\{[^}]*\}/g, ""));
@@ -272,8 +278,9 @@ export async function transcribeWithGemini({ apiKey, audioBase64, mimeType = "au
     "Return ONLY valid JSON array with no markdown or extra text: [{\"start\":0.0,\"end\":2.1,\"text\":\"...\"}]"
   ].join("\n");
 
-  const models = ["gemini-2.5-flash", "gemini-2.0-flash"];
+  const models = ["gemini-3.8-flash", "gemini-flash-latest", "gemini-2.5-flash"];
   let lastErr = null;
+  let quotaOrAuthErr = null;
 
   for (const model of models) {
     try {
@@ -297,11 +304,15 @@ export async function transcribeWithGemini({ apiKey, audioBase64, mimeType = "au
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
         const msg = errBody?.error?.message || `HTTP ${res.status}`;
-        if (res.status === 404 && model !== models[models.length - 1]) {
-          lastErr = new Error(msg);
-          continue;
+        // Don't retry other models for auth/key errors — show the real error right away!
+        if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 429) {
+          if (!/no longer available|not found|deprecated/i.test(msg)) {
+            quotaOrAuthErr = new Error(msg);
+            break;
+          }
         }
-        throw new Error(msg);
+        lastErr = new Error(msg);
+        continue;
       }
       const data = await res.json();
       const rawTxt = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
@@ -328,7 +339,7 @@ export async function transcribeWithGemini({ apiKey, audioBase64, mimeType = "au
       lastErr = err;
     }
   }
-  throw lastErr || new Error("Gemini transcription failed");
+  throw quotaOrAuthErr || lastErr || new Error("Gemini transcription failed");
 }
 
 // Reusable offscreen canvas for clean transparent caption overlay compositing

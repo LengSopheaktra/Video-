@@ -1,15 +1,15 @@
-import { BG_PRESETS, MOTION_STYLES } from "./styles.js?v=8";
-import { renderMotionFrame, createDemoImages } from "./motionRenderer.js?v=8";
-import { TEXT_THEMES, FONTS, TEXT_ANIMATIONS, TEXT_TEMPLATES } from "./textStyles.js?v=8";
-import { renderTextFrame } from "./textRenderer.js?v=8";
-import { sfx, SFX_PRESETS, buildChoreographedSfx } from "./sfx.js?v=8";
+import { BG_PRESETS, MOTION_STYLES } from "./styles.js?v=9";
+import { renderMotionFrame, createDemoImages } from "./motionRenderer.js?v=9";
+import { TEXT_THEMES, FONTS, TEXT_ANIMATIONS, TEXT_TEMPLATES } from "./textStyles.js?v=9";
+import { renderTextFrame } from "./textRenderer.js?v=9";
+import { sfx, SFX_PRESETS, buildChoreographedSfx } from "./sfx.js?v=9";
 import {
   loadUserSettings,
   saveUserSettings,
   savePhotosToDB,
   loadPhotosFromDB,
   clearPhotosInDB
-} from "./storage.js?v=8";
+} from "./storage.js?v=9";
 import {
   formatTimeShort,
   readSubtitleFileText,
@@ -21,7 +21,7 @@ import {
   parseCaptionProjectJSON,
   renderCaptionCompositeFrame,
   getActiveCue
-} from "./captionEngine.js?v=8";
+} from "./captionEngine.js?v=9";
 
 const STORAGE_GEMINI_KEY = "khmer_studio_gemini_key";
 const DEFAULT_CAPTION_CUES = [
@@ -1852,9 +1852,10 @@ async function importSubtitleFile(file) {
     }
     state.caption.cues = cues;
     state.caption.selectedCueIdx = 0;
-    state.time = Math.min(cues[0].end, cues[0].start + 0.5);
+    const firstDur = Math.max(0.2, cues[0].end - cues[0].start);
+    state.time = Number((cues[0].start + Math.min(0.6, firstDur * 0.45)).toFixed(2));
     if (!state.caption.videoUrl) {
-      state.caption.duration = Math.max(4, cues[cues.length - 1].end);
+      state.caption.duration = Math.max(2, cues[cues.length - 1].end);
       document.getElementById("dur-input").value = Number(state.caption.duration.toFixed(1));
     } else {
       try { capVideoEl.currentTime = state.time; } catch {}
@@ -1865,8 +1866,9 @@ async function importSubtitleFile(file) {
     renderCaptionInspector();
     scheduleAutoSave();
     draw();
-    setCapStatus(`✓ បាន Import ${cues.length} Captions ពី "${file.name}"! ចុច tab "✏️ កែអក្សរ" ឬ "🎨 Style"`);
-    showToast(`បាន Import ${cues.length} Captions ពី ${file.name}!`);
+    setCaptionSubTab("edit");
+    setCapStatus(`✓ បាន Import ${cues.length} Captions ពី "${file.name}"!`);
+    showToast(`✓ បាន Import ${cues.length} Captions ពី ${file.name}!`);
   } catch (err) {
     setCapStatus(`✕ មិនអាចអាន File "${file.name}" បានទេ: ${err.message || err}`, true);
     showToast("Import .SRT បរាជ័យ!");
@@ -1976,16 +1978,20 @@ document.getElementById("btn-cap-ai").onclick = async () => {
     });
     state.caption.cues = res.cues;
     state.caption.selectedCueIdx = 0;
-    state.time = Math.min(res.cues[0].end, res.cues[0].start + 0.5);
+    const firstDur = Math.max(0.2, res.cues[0].end - res.cues[0].start);
+    state.time = Number((res.cues[0].start + Math.min(0.6, firstDur * 0.45)).toFixed(2));
     if (state.caption.videoUrl) {
       try { capVideoEl.currentTime = state.time; } catch {}
     }
+    state.playing = false;
+    document.getElementById("btn-play").textContent = "▶ Play";
     renderLeftList();
     renderCaptionInspector();
     scheduleAutoSave();
     draw();
-    setCapStatus(`✓ បានបង្កើត ${res.cues.length} Captions (${res.model})! ចុច tab "✏️ កែអក្សរ" ឬ "🎨 Style"`);
-    showToast(`AI បង្កើតបាន ${res.cues.length} Captions!`);
+    setCaptionSubTab("edit");
+    setCapStatus(`✓ បានបង្កើត ${res.cues.length} Captions (${res.model})!`);
+    showToast(`✓ AI បង្កើតបាន ${res.cues.length} Captions!`);
   } catch (err) {
     setCapStatus(`✕ Error: ${err.message || err}`, true);
     showToast("AI Auto-Caption មិនជោគជ័យ!");
