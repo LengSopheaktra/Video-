@@ -210,6 +210,29 @@
         background: rgba(56, 189, 248, 0.14);
         border-color: rgba(56, 189, 248, 0.65);
       }
+      .cue-inline-inp {
+        width: 100%;
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        color: var(--text);
+        font-size: 12.5px;
+        line-height: 1.4;
+        padding: 3px 5px;
+        margin: -2px -5px 0;
+        font-family: "Kantumruy Pro", "Koh Santepheap", "Inter", sans-serif;
+      }
+      .cue-inline-inp:hover { border-color: rgba(255,255,255,0.12); background: rgba(0,0,0,0.18); }
+      .cue-inline-inp:focus { outline: none; border-color: #38bdf8; background: var(--panel); }
+      .cue-del-x {
+        background: transparent;
+        color: var(--muted);
+        font-size: 11px;
+        padding: 0 4px;
+        border-radius: 4px;
+      }
+      .cue-del-x:hover { color: #f87171; background: rgba(248,113,113,0.12); }
+      .drop-box, .cap-drop-srt { display: block; }
       .cue-head {
         display: flex;
         align-items: center;
@@ -975,11 +998,11 @@
               <span>១. ដាក់វីដេអូ (VIDEO)</span>
               <span id="cap-video-badge" style="color:#38bdf8;font-size:10.5px;">គ្មានវីដេអូ</span>
             </div>
-            <div id="cap-drop-video" class="drop-box" style="border-color:rgba(56,189,248,0.55);color:#38bdf8;padding:15px 10px;">
+            <label id="cap-drop-video" for="cap-video-input" class="drop-box" style="border-color:rgba(56,189,248,0.55);color:#38bdf8;padding:15px 10px;">
               + ដាក់ Video (.MP4 / .MOV / .WebM)<br />
-              <span style="font-size:10.5px;font-weight:500;opacity:0.8;">ទម្លាក់ចូលទីនេះបានផ្ទាល់</span>
-              <input id="cap-video-input" type="file" accept="video/*,.mp4,.mov,.webm" hidden />
-            </div>
+              <span style="font-size:10.5px;font-weight:500;opacity:0.8;">ចុច ឬ ទម្លាក់ចូលទីនេះ</span>
+            </label>
+            <input id="cap-video-input" type="file" accept="video/*,.mp4,.mov,.webm" hidden />
             <div class="mode-grid" id="cap-fit-grid" style="grid-template-columns:repeat(3,1fr);">
               <button class="mode-btn active" data-fit="contain-blur">Fit + Blur</button>
               <button class="mode-btn" data-fit="cover">ពេញ 9:16</button>
@@ -992,12 +1015,19 @@
               <span>២. ដាក់ FILE SUBTITLE (.SRT)</span>
               <button id="btn-cap-export-srt" class="chip" style="color:var(--gold);">📤 Export .SRT</button>
             </div>
-            <div id="cap-drop-srt" class="cap-drop-srt">
+            <label id="cap-drop-srt" for="cap-srt-input" class="cap-drop-srt">
               📥 ចុច ឬ ទម្លាក់ File .SRT / .VTT / .TXT<br />
               <span style="font-size:10.5px;font-weight:500;opacity:0.85;">គាំទ្រ CapCut, YouTube, UTF-8 &amp; UTF-16</span>
-              <input id="cap-srt-input" type="file" accept=".srt,.vtt,.txt" hidden />
+            </label>
+            <input id="cap-srt-input" type="file" accept=".srt,.vtt,.txt" hidden />
+            <div class="export-two">
+              <label for="cap-srt-input" class="btn-soft" style="text-align:center;cursor:pointer;">📂 ជ្រើស .SRT</label>
+              <button id="btn-cap-paste-srt" class="btn-soft">📋 Paste SRT</button>
             </div>
-            <button id="btn-cap-import-srt" class="btn-soft" style="width:100%;">📂 ជ្រើសរើស File .SRT ពីកុំព្យូទ័រ</button>
+            <div id="cap-paste-wrap" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
+              <textarea id="cap-paste-area" class="cap-textarea" placeholder="Paste អត្ថបទ .SRT ឬ ប្រយោគនៅទីនេះ..."></textarea>
+              <button id="btn-cap-apply-paste" class="cap-btn-cyan">✓ បញ្ចូល Caption ពីអត្ថបទ</button>
+            </div>
             <div id="cap-ai-status" class="cap-status-ok hidden"></div>
           </div>
 
@@ -1117,6 +1147,6 @@
     </div>
 
     <div id="toast"></div>
-    <script type="module" src="js/app.js?v=9"></script>
+    <script type="module" src="js/app.js?v=10"></script>
   </body>
 </html>

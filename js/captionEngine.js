@@ -1,7 +1,7 @@
 // Free Caption Studio Engine: SRT Import/Export + Client-side Audio Extract + Gemini Free API (BYOK) + Project JSON + 9:16 Composite Renderer
 
-import { TEXT_TEMPLATES, TEXT_THEMES } from "./textStyles.js?v=9";
-import { renderTextFrame } from "./textRenderer.js?v=9";
+import { TEXT_TEMPLATES, TEXT_THEMES } from "./textStyles.js?v=10";
+import { renderTextFrame } from "./textRenderer.js?v=10";
 
 export function formatTimeShort(sec) {
   const s = Math.max(0, Number(sec) || 0);
@@ -60,13 +60,15 @@ export async function readSubtitleFileText(file) {
   return new TextDecoder("utf-8").decode(u8);
 }
 
-const TIME_LINE_RE = /^\s*((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[,.]\d{1,3})?)\s*(?:-->|->|–>|—>)\s*((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[,.]\d{1,3})?)/;
+const TIME_LINE_RE = /((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[,.]\d{1,3})?)\s*(?:-->|->|–>|—>|→)\s*((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[,.]\d{1,3})?)(.*)$/;
 
 export function parseSRT(rawText) {
   const text = String(rawText || "")
     .replace(/^\uFEFF/, "")
     .replace(/\u200B/g, "")
     .replace(/\u00A0/g, " ")
+    .replace(/\uFF1A/g, ":")
+    .replace(/\uFF0C/g, ",")
     .replace(/\r\n/g, "\n")
     .replace(/\r/g, "\n");
   const lines = text.split("\n");
@@ -79,15 +81,29 @@ export function parseSRT(rawText) {
 
     const start = Number(Math.max(0, parseSrtTimestamp(m[1])).toFixed(2));
     const end = Number(Math.max(start + 0.3, parseSrtTimestamp(m[2])).toFixed(2));
+    const trailing = String(m[3] || "")
+      .replace(/\b(?:align|position|line|size|vertical):[^\s]+/gi, "")
+      .trim();
     i++;
 
     const bodyLines = [];
+    if (trailing) {
+      // Preserve original line substring after the second timestamp (keeps Khmer digits intact!)
+      const arrowIdx = lines[i - 1].search(/(?:-->|->|–>|—>|→)/);
+      if (arrowIdx >= 0) {
+        const afterArrow = lines[i - 1].slice(arrowIdx).replace(/^(?:-->|->|–>|—>|→)\s*/, "");
+        const origRest = afterArrow.replace(/^(?:[\d០-៩]{1,2}:)?[\d០-៩]{1,2}:[\d០-៩]{2}(?:[,.][\d០-៩]{1,3})?\s*/, "")
+          .replace(/\b(?:align|position|line|size|vertical):[^\s]+/gi, "")
+          .trim();
+        if (origRest) bodyLines.push(origRest.replace(/<[^>]+>/g, "").replace(/\{[^}]*\}/g, ""));
+      }
+    }
+
     while (i < lines.length) {
       const cur = lines[i];
       const trimmed = cur.trim();
       if (!trimmed) { i++; break; }
       if (TIME_LINE_RE.test(normalizeDigits(trimmed))) break;
-      // Stop if this line is a bare sequence number right before a timestamp line
       if (/^\d+$/.test(normalizeDigits(trimmed)) && i + 1 < lines.length && TIME_LINE_RE.test(normalizeDigits(lines[i + 1].trim()))) {
         break;
       }

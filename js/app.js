@@ -1,15 +1,15 @@
-import { BG_PRESETS, MOTION_STYLES } from "./styles.js?v=9";
-import { renderMotionFrame, createDemoImages } from "./motionRenderer.js?v=9";
-import { TEXT_THEMES, FONTS, TEXT_ANIMATIONS, TEXT_TEMPLATES } from "./textStyles.js?v=9";
-import { renderTextFrame } from "./textRenderer.js?v=9";
-import { sfx, SFX_PRESETS, buildChoreographedSfx } from "./sfx.js?v=9";
+import { BG_PRESETS, MOTION_STYLES } from "./styles.js?v=10";
+import { renderMotionFrame, createDemoImages } from "./motionRenderer.js?v=10";
+import { TEXT_THEMES, FONTS, TEXT_ANIMATIONS, TEXT_TEMPLATES } from "./textStyles.js?v=10";
+import { renderTextFrame } from "./textRenderer.js?v=10";
+import { sfx, SFX_PRESETS, buildChoreographedSfx } from "./sfx.js?v=10";
 import {
   loadUserSettings,
   saveUserSettings,
   savePhotosToDB,
   loadPhotosFromDB,
   clearPhotosInDB
-} from "./storage.js?v=9";
+} from "./storage.js?v=10";
 import {
   formatTimeShort,
   readSubtitleFileText,
@@ -21,7 +21,7 @@ import {
   parseCaptionProjectJSON,
   renderCaptionCompositeFrame,
   getActiveCue
-} from "./captionEngine.js?v=9";
+} from "./captionEngine.js?v=10";
 
 const STORAGE_GEMINI_KEY = "khmer_studio_gemini_key";
 const DEFAULT_CAPTION_CUES = [
@@ -455,17 +455,44 @@ function renderLeftList() {
       const card = document.createElement("div");
       card.className = `cue-card ${state.caption.selectedCueIdx === idx ? "active" : ""}`;
       card.dataset.cueIdx = String(idx);
-      const ovBadge = cue.override ? " • ★ Custom" : "";
+      const ovBadge = cue.override ? " • ★" : "";
       card.innerHTML = `
         <div class="cue-head">
           <span>#${idx + 1} • ${formatTimeShort(cue.start)} → ${formatTimeShort(cue.end)}${ovBadge}</span>
+          <button class="cue-del-x" title="លុប">✕</button>
         </div>
-        <div class="cue-txt"></div>
+        <input type="text" class="cue-inline-inp" />
       `;
-      card.querySelector(".cue-txt").textContent = cue.text || "(ទទេ)";
+      const inp = card.querySelector(".cue-inline-inp");
+      inp.value = cue.text || "";
+      inp.onfocus = () => {
+        state.caption.selectedCueIdx = idx;
+        state.time = Number((cue.start + Math.min(0.6, Math.max(0.2, cue.end - cue.start) * 0.45)).toFixed(2));
+        if (state.caption.videoUrl) try { capVideoEl.currentTime = state.time; } catch {}
+        document.querySelectorAll("#style-list .cue-card").forEach((el, i) => el.classList.toggle("active", i === idx));
+        renderCaptionInspector();
+        draw();
+      };
+      inp.oninput = (e) => {
+        cue.text = e.target.value;
+        const rightBox = document.getElementById("cap-cue-text");
+        if (state.caption.selectedCueIdx === idx && rightBox) rightBox.value = cue.text;
+        scheduleAutoSave();
+        draw();
+      };
+      inp.onclick = (e) => e.stopPropagation();
+      card.querySelector(".cue-del-x").onclick = (e) => {
+        e.stopPropagation();
+        state.caption.cues.splice(idx, 1);
+        state.caption.selectedCueIdx = Math.max(0, Math.min(state.caption.selectedCueIdx, state.caption.cues.length - 1));
+        renderLeftList();
+        renderCaptionInspector();
+        scheduleAutoSave();
+        draw();
+      };
       card.onclick = () => {
         state.caption.selectedCueIdx = idx;
-        state.time = Math.min(cue.end, cue.start + 0.45);
+        state.time = Number((cue.start + Math.min(0.6, Math.max(0.2, cue.end - cue.start) * 0.45)).toFixed(2));
         if (state.caption.videoUrl) {
           try { capVideoEl.currentTime = state.time; } catch {}
         }
@@ -1902,7 +1929,6 @@ async function handleCaptionDroppedFile(file) {
 
 const capDropVideo = document.getElementById("cap-drop-video");
 const capVideoInput = document.getElementById("cap-video-input");
-capDropVideo.onclick = () => capVideoInput.click();
 capVideoInput.onchange = (e) => { if (e.target.files?.[0]) handleCaptionDroppedFile(e.target.files[0]); e.target.value = ""; };
 capDropVideo.ondragover = (e) => { e.preventDefault(); capDropVideo.classList.add("drag"); };
 capDropVideo.ondragleave = () => capDropVideo.classList.remove("drag");
@@ -1913,13 +1939,40 @@ capDropVideo.ondrop = (e) => {
 };
 
 const capDropSrt = document.getElementById("cap-drop-srt");
-capDropSrt.onclick = () => document.getElementById("cap-srt-input").click();
 capDropSrt.ondragover = (e) => { e.preventDefault(); capDropSrt.classList.add("drag"); };
 capDropSrt.ondragleave = () => capDropSrt.classList.remove("drag");
 capDropSrt.ondrop = (e) => {
   e.preventDefault();
   capDropSrt.classList.remove("drag");
   for (const f of Array.from(e.dataTransfer.files || [])) handleCaptionDroppedFile(f);
+};
+
+document.getElementById("btn-cap-paste-srt").onclick = () => {
+  document.getElementById("cap-paste-wrap").classList.toggle("hidden");
+};
+document.getElementById("btn-cap-apply-paste").onclick = () => {
+  const txt = document.getElementById("cap-paste-area").value;
+  const cues = parseSRT(txt);
+  if (!cues.length) {
+    setCapStatus("⚠ មិនមាន Caption ត្រឹមត្រូវក្នុងអត្ថបទដែល Paste ទេ", true);
+    return;
+  }
+  state.caption.cues = cues;
+  state.caption.selectedCueIdx = 0;
+  const firstDur = Math.max(0.2, cues[0].end - cues[0].start);
+  state.time = Number((cues[0].start + Math.min(0.6, firstDur * 0.45)).toFixed(2));
+  if (!state.caption.videoUrl) {
+    state.caption.duration = Math.max(2, cues[cues.length - 1].end);
+    document.getElementById("dur-input").value = Number(state.caption.duration.toFixed(1));
+  } else {
+    try { capVideoEl.currentTime = state.time; } catch {}
+  }
+  state.playing = false;
+  document.getElementById("btn-play").textContent = "▶ Play";
+  document.getElementById("cap-paste-wrap").classList.add("hidden");
+  renderLeftList(); renderCaptionInspector(); scheduleAutoSave(); draw();
+  setCapStatus(`✓ បានបញ្ចូល ${cues.length} Captions ជោគជ័យ!`);
+  showToast(`✓ បានបញ្ចូល ${cues.length} Captions!`);
 };
 
 // Allow dropping .SRT or Video anywhere in Caption Studio mode
@@ -2002,7 +2055,6 @@ document.getElementById("btn-cap-ai").onclick = async () => {
 };
 
 // Free SRT / VTT / TXT Import & Export
-document.getElementById("btn-cap-import-srt").onclick = () => document.getElementById("cap-srt-input").click();
 document.getElementById("cap-srt-input").onchange = async (e) => {
   const f = e.target.files?.[0];
   e.target.value = "";
