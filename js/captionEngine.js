@@ -1,7 +1,7 @@
 // Free Caption Studio Engine: SRT Import/Export + Client-side Audio Extract + Gemini Free API (BYOK) + Project JSON + 9:16 Composite Renderer
 
-import { TEXT_TEMPLATES, TEXT_THEMES } from "./textStyles.js?v=12";
-import { renderTextFrame } from "./textRenderer.js?v=12";
+import { TEXT_TEMPLATES, TEXT_THEMES } from "./textStyles.js?v=13";
+import { renderTextFrame } from "./textRenderer.js?v=13";
 
 export function formatTimeShort(sec) {
   const s = Math.max(0, Number(sec) || 0);
@@ -362,7 +362,17 @@ export async function transcribeWithGemini({ apiKey, audioBase64, mimeType = "au
   throw quotaOrAuthErr || lastErr || new Error("Gemini transcription failed");
 }
 
-// Reusable offscreen canvas for clean transparent caption overlay compositing
+// Reusable tiny offscreen canvas for ultra-fast GPU-free video background blur (~30x faster than full-res 1080x1920 blur!)
+let bgBlurCanvas = null;
+function getBgBlurCanvas() {
+  if (!bgBlurCanvas) {
+    bgBlurCanvas = document.createElement("canvas");
+    bgBlurCanvas.width = 180;
+    bgBlurCanvas.height = 320;
+  }
+  return bgBlurCanvas;
+}
+
 let overlayCanvas = null;
 function getOverlayCanvas() {
   if (!overlayCanvas) {
@@ -472,14 +482,19 @@ export function renderCaptionCompositeFrame(ctx, videoEl, capState, t, opts = {}
       else { dw = W; dh = dw / vr; }
       ctx.drawImage(videoEl, (W - dw) / 2, (H - dh) / 2, dw, dh);
     } else {
-      // Optional blurred video fill backdrop for horizontal videos
+      // Fast creamy blurred video fill backdrop (drawn at 180x320 then scaled up — zero lag during drag!)
       if (fitMode === "contain-blur") {
-        ctx.save();
-        ctx.filter = "blur(28px) brightness(55%)";
-        const bdh = H * 1.06, bdw = bdh * vr;
-        ctx.drawImage(videoEl, (W - bdw) / 2, (H - bdh) / 2, bdw, bdh);
-        ctx.filter = "none";
-        ctx.restore();
+        const bc = getBgBlurCanvas();
+        const bctx = bc.getContext("2d");
+        const bw = bc.width, bh = bc.height;
+        bctx.clearRect(0, 0, bw, bh);
+        const bdh = bh * 1.08, bdw = bdh * vr;
+        bctx.save();
+        bctx.filter = "blur(8px) brightness(55%)";
+        bctx.drawImage(videoEl, (bw - bdw) / 2, (bh - bdh) / 2, bdw, bdh);
+        bctx.filter = "none";
+        bctx.restore();
+        ctx.drawImage(bc, 0, 0, W, H);
       }
       const dw = W;
       const dh = dw / vr;

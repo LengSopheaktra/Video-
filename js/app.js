@@ -1,15 +1,15 @@
-import { BG_PRESETS, MOTION_STYLES } from "./styles.js?v=12";
-import { renderMotionFrame, createDemoImages } from "./motionRenderer.js?v=12";
-import { TEXT_THEMES, FONTS, TEXT_ANIMATIONS, TEXT_TEMPLATES } from "./textStyles.js?v=12";
-import { renderTextFrame } from "./textRenderer.js?v=12";
-import { sfx, SFX_PRESETS, buildChoreographedSfx } from "./sfx.js?v=12";
+import { BG_PRESETS, MOTION_STYLES } from "./styles.js?v=13";
+import { renderMotionFrame, createDemoImages } from "./motionRenderer.js?v=13";
+import { TEXT_THEMES, FONTS, TEXT_ANIMATIONS, TEXT_TEMPLATES } from "./textStyles.js?v=13";
+import { renderTextFrame } from "./textRenderer.js?v=13";
+import { sfx, SFX_PRESETS, buildChoreographedSfx } from "./sfx.js?v=13";
 import {
   loadUserSettings,
   saveUserSettings,
   savePhotosToDB,
   loadPhotosFromDB,
   clearPhotosInDB
-} from "./storage.js?v=12";
+} from "./storage.js?v=13";
 import {
   formatTimeShort,
   readSubtitleFileText,
@@ -22,7 +22,7 @@ import {
   renderCaptionCompositeFrame,
   getActiveCue,
   SNAP_GUIDES
-} from "./captionEngine.js?v=12";
+} from "./captionEngine.js?v=13";
 
 const STORAGE_GEMINI_KEY = "khmer_studio_gemini_key";
 const DEFAULT_CAPTION_CUES = [
@@ -2001,8 +2001,23 @@ function renderCaptionTimeline() {
       const origStart = cue.start;
       const origEnd = cue.end;
       const span = origEnd - origStart;
+      // Update active highlight & right-panel inputs ONLY — do NOT rebuild timeline DOM while dragging!
       document.querySelectorAll("#tl-track .tl-clip").forEach((c, i) => c.classList.toggle("active", i === idx));
-      renderCaptionInspector();
+      document.getElementById("cap-cue-label").textContent = `#${idx + 1}`;
+      document.getElementById("cap-cue-start").value = cue.start;
+      document.getElementById("cap-cue-end").value = cue.end;
+      document.getElementById("cap-cue-text").value = cue.text || "";
+      syncCaptionStyleUI();
+      try { ev.currentTarget.setPointerCapture(ev.pointerId); } catch {}
+
+      let dragRaf = 0;
+      const scheduleDragDraw = () => {
+        if (dragRaf) return;
+        dragRaf = requestAnimationFrame(() => {
+          dragRaf = 0;
+          draw();
+        });
+      };
 
       const onMove = (me) => {
         const dt = (me.clientX - startX) / pxPerSec;
@@ -2037,17 +2052,15 @@ function renderCaptionTimeline() {
         clip.style.width = `${Math.max(22, (cue.end - cue.start) * pxPerSec)}px`;
         document.getElementById("cap-cue-start").value = cue.start;
         document.getElementById("cap-cue-end").value = cue.end;
-        draw();
+        scheduleDragDraw();
       };
       const onUp = () => {
+        if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
         showSnapLine(null);
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
-        if (Math.abs(cue.start - origStart) > 0.01 || Math.abs(cue.end - origEnd) > 0.01) {
-          state.time = Number((cue.start + Math.min(0.45, (cue.end - cue.start) * 0.4)).toFixed(2));
-        } else {
-          state.time = Number((cue.start + Math.min(0.45, (cue.end - cue.start) * 0.4)).toFixed(2));
-        }
+        try { ev.currentTarget.releasePointerCapture(ev.pointerId); } catch {}
+        state.time = Number((cue.start + Math.min(0.45, (cue.end - cue.start) * 0.4)).toFixed(2));
         if (state.caption.videoUrl) try { capVideoEl.currentTime = state.time; } catch {}
         renderLeftList();
         renderCaptionTimeline();

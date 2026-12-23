@@ -1,6 +1,6 @@
 // 1080x1920 60fps Motion B-Roll Renderer (10 E:\Style Engines + BG + B&W/White/Black/Blur)
 
-import { drawRichLine, drawRoundBox, buildPhotoFilterCSS, applyPhotoColorOverlay } from "./textRenderer.js?v=12";
+import { drawRichLine, drawRoundBox, buildPhotoFilterCSS, applyPhotoColorOverlay } from "./textRenderer.js?v=13";
 
 function clamp(v, a = 0, b = 1) { return Math.max(a, Math.min(b, v)); }
 function prog(t, s, d) { return clamp((t - s) / Math.max(0.001, d)); }
